@@ -1,0 +1,13 @@
+services:
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    env_file: .env
+    volumes:
+      - ./config:/config
+      - ${DOWNLOAD_PATH}:/downloads
+    ports:
+      - ${WEBUI_PORT}:8090
+      - ${TORRENTING_PORT}:6881
+      - ${TORRENTING_PORT}:6881/udp
+    restart: unless-stopped
