@@ -1,0 +1,150 @@
+- Local:
+  - Immich:
+      icon: immich.png
+      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:2283
+      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:2283
+      description: Photo library
+
+  - CloudCmd:
+      icon: cloudcmd.png
+      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8002
+      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8002
+      description: File browser
+
+  - Dozzle:
+      icon: dozzle.png
+      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8080
+      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8080
+      description: Docker logs monitoring
+
+  - Glances:
+      icon: glances.png
+      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:61208
+      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:61208
+      description: Top, but in the browser
+
+  - Jellyfin:
+      icon: jellyfin.png
+      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8096
+      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8096
+      description: Media server
+
+  - Paperless-Ngx:
+      icon: paperless-ngx.png
+      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8001
+      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8001
+      description: Document Management system
+
+  - Qbittorrent:
+      icon: qbittorrent.png
+      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8090
+      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8090
+      description: Download Stuff
+
+  - Syncthing:
+      icon: syncthing.png
+      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8384
+      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8384
+      description: Sync things between devices on the same network.
+
+  - VaultWarden Admin:
+      icon: bitwarden.png
+      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8081
+      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8081
+      description: Bitwarden but self hosted.
+
+  - Portainer:
+      icon: portainer.png
+      href: https://{{HOMEPAGE_VAR_LOCAL_IP}}:9443
+      siteMonitor: https://{{HOMEPAGE_VAR_LOCAL_IP}}:9443
+      description: Docker manager
+
+  - Uptime Kuma:
+      icon: uptime-kuma.png
+      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:3001/dashboard
+      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:3001/dashboard
+      description: Service Monintoring
+
+  - Emby:
+      icon: emby.png
+      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8069
+      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8069
+      description: Media server
+
+  - Stirling PDF:
+      icon: stirling-pdf.png
+      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8003
+      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8003
+      description: PDF stuff
+
+  - Copyparty:
+      icon: sh-copyparty.webp
+      href: https://{{HOMEPAGE_VAR_LOCAL_IP}}:3923
+      siteMonitor: https://{{HOMEPAGE_VAR_LOCAL_IP}}:3923
+      description: File server
+
+- Tailscale:
+  - Immich:
+      icon: immich.png
+      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:2283
+      description: Photo library
+
+  - CloudCmd:
+      icon: cloudcmd.png
+      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8002
+      description: File browser
+
+  - Dozzle:
+      icon: dozzle.png
+      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8080
+      description: Docker logs monitoring
+
+  - Glances:
+      icon: glances.png
+      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:61208
+      description: Top, but in the browser
+
+  - Jellyfin:
+      icon: jellyfin.png
+      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8096
+      description: Media server
+
+  - Paperless-Ngx:
+      icon: paperless-ngx.png
+      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8001
+      description: Document Management system
+
+  - Qbittorrent:
+      icon: qbittorrent.png
+      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:6881
+      description: Download Stuff
+
+  - Syncthing:
+      icon: syncthing.png
+      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8384
+      description: Sync things between devices on the same network.
+
+  - VaultWarden Admin:
+      icon: bitwarden.png
+      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8081
+      description: Bitwarden but self hosted.
+
+  - Portainer:
+      icon: portainer.png
+      href: https://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:9443
+      description: Docker manager
+
+  - Uptime Kuma:
+      icon: uptime-kuma.png
+      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:3001/dashboard
+      description: Service Monintoring
+
+  - Emby:
+      icon: emby.png
+      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8069
+      description: Media server
+
+  - Copyparty:
+      icon: sh-copyparty.webp
+      href: https://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:3923
+      description: File server
