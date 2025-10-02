@@ -8,6 +8,7 @@ services:
       - /dev/dri:/dev/dri
     volumes:
       - ${UPLOAD_LOCATION}:/data
+      - ${UPLOAD_LOCATION}:/mnt/media
       - /etc/localtime:/etc/localtime:ro
     env_file: .env
     ports:
@@ -27,6 +28,8 @@ services:
     group_add:
       - 105
     volumes:
+      - ${UPLOAD_LOCATION}:/data
+      - ${UPLOAD_LOCATION}:/mnt/media
       - model-cache:/cache
     env_file: .env
     restart: always

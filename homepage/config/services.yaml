@@ -83,6 +83,12 @@
       siteMonitor: https://{{HOMEPAGE_VAR_LOCAL_IP}}:3923
       description: File server
 
+  - Beszel:
+      icon: beszel.png
+      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8060
+      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8060
+      description: Hardware Monitoring Dashboard
+
 - Tailscale:
   - Immich:
       icon: immich.png
@@ -148,3 +154,8 @@
       icon: sh-copyparty.webp
       href: https://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:3923
       description: File server
+
+  - Beszel:
+      icon: beszel.png
+      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8060
+      description: Hardware Monitoring Dashboard
