@@ -5,9 +5,7 @@ services:
     env_file: .env
     volumes:
       - ./config:/config
-      - ${MEDIA_FOLDER_PATH}/shows:/mnt/shows
-      - ${MEDIA_FOLDER_PATH}/movies:/mnt/movies
-      - ${MEDIA_FOLDER_PATH}/music:/mnt/music
+      - ${MEDIA_FOLDER_PATH}:/media
     ports:
       - ${PORT}:8096
     devices:
