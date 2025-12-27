@@ -13,14 +13,8 @@ services:
       - ./config:/config
       - ./cache:/cache
       - type: bind
-        source: ${MEDIA_FOLDER_PATH}/movies
-        target: /media/movies
-      - type: bind
-        source: ${MEDIA_FOLDER_PATH}/music
-        target: /media/music
-      - type: bind
-        source: ${MEDIA_FOLDER_PATH}/shows
-        target: /media/shows
+        source: ${MEDIA_FOLDER_PATH}
+        target: /media
       - type: bind
         source: /usr/share/fonts
         target: /usr/local/share/fonts/custom
