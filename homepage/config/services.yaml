@@ -1,4 +1,9 @@
 - Local:
+  - Pi-Hole Admin:
+      icon: pi-hole.png
+      href: https://{{HOMEPAGE_VAR_LOCAL_IP}}:8020/admin
+      siteMonitor: https://{{HOMEPAGE_VAR_LOCAL_IP}}:8020/admin
+      description: Photo Admin Web Dashboard
   - Immich:
       icon: immich.png
       href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:2283
@@ -90,6 +95,10 @@
       description: Hardware Monitoring Dashboard
 
 - Tailscale:
+  - Pi-Hole Admin:
+      icon: pi-hole.png
+      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8020/admin
+      description: Photo Admin Web Dashboard
   - Immich:
       icon: immich.png
       href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:2283
