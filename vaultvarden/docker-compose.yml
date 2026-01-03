@@ -6,5 +6,11 @@ services:
     env_file: .env
     volumes:
       - ./vw-data/:/data/
-    ports:
-      - ${PORT}:80
+    expose:
+      - ${ROCKET_PORT}
+    networks:
+      - proxy_net
+
+networks:
+  proxy_net:
+    external: true

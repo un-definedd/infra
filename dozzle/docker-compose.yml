@@ -4,6 +4,13 @@ services:
     container_name: dozzle
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-    ports:
-      - ${PORT}:8080
+    expose:
+      - ${PORT}
+    networks:
+      - proxy_net
     restart: always
+    env_file: .env
+
+networks:
+  proxy_net:
+    external: true

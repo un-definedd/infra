@@ -3,16 +3,16 @@ services:
     image: louislam/uptime-kuma:latest
     container_name: uptime-kuma
     restart: unless-stopped
-    ports:
-      - ${PORT}:3001
+    expose:
+      - ${UPTIME_KUMA_PORT}
     volumes:
       - ./data:/app/data
       - /var/run/docker.sock:/var/run/docker.sock
     env_file: .env
     networks:
-      - kuma_network
+      - proxy_net
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3001"]
+      test: ["CMD", "curl", "-f", "http://localhost:${UPTIME_KUMA_PORT}"]
       interval: 30s
       retries: 3
       start_period: 10s
@@ -24,5 +24,5 @@ services:
         max-file: "3"
 
 networks:
-  kuma_network:
-    driver: bridge
+  proxy_net:
+    external: true

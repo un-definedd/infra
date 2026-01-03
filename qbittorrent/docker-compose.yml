@@ -6,8 +6,14 @@ services:
     volumes:
       - ./config:/config
       - ${DOWNLOAD_PATH}:/downloads
-    ports:
-      - ${WEBUI_PORT}:8090
-      - ${TORRENTING_PORT}:6881
-      - ${TORRENTING_PORT}:6881/udp
+    expose:
+      - ${WEBUI_PORT}
+      - ${TORRENTING_PORT}
+      - ${TORRENTING_PORT}/udp
+    networks:
+      - proxy_net
     restart: unless-stopped
+
+networks:
+  proxy_net:
+    external: true

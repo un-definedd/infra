@@ -6,8 +6,14 @@ services:
     volumes:
       - ./config:/config
       - ${MEDIA_FOLDER_PATH}:/media
-    ports:
-      - ${PORT}:8096
+    expose:
+      - ${PORT} # Edit config/settings.xml file as well to change interal port
+    networks:
+      - proxy_net
     devices:
       - /dev/dri:/dev/dri
     restart: unless-stopped
+
+networks:
+  proxy_net:
+    external: true

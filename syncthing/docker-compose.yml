@@ -2,16 +2,21 @@ services:
   syncthing:
     image: lscr.io/linuxserver/syncthing:latest
     container_name: syncthing
-    # hostname: syncthing
     env_file: .env
     volumes:
       - ./config:/config
       - ${ROOT_PATH}/photos:/data/photos
       - ${ROOT_PATH}/files:/data/files
       - ${ROOT_PATH}/media:/data/media
-    ports:
-      - ${PORT}:8384
-      - 22000:22000/tcp
-      - 22000:22000/udp
-      - 21027:21027/udp
+    expose:
+      - ${PORT}
+      - 22000/tcp
+      - 22000/udp
+      - 21027/udp
+    networks:
+      - proxy_net
     restart: unless-stopped
+
+networks:
+  proxy_net:
+    external: true

@@ -4,28 +4,39 @@ services:
     restart: unless-stopped
     volumes:
       - redisdata:/data
+    networks:
+      - internal
+
   db:
     image: docker.io/library/postgres:17
     restart: unless-stopped
     volumes:
       - pgdata:/var/lib/postgresql/data
     env_file: .env
+    networks:
+      - internal
+
   webserver:
     image: ghcr.io/paperless-ngx/paperless-ngx:latest
+    container_name: paperless-ngx-webserver
     restart: unless-stopped
     depends_on:
       - db
       - broker
       - gotenberg
       - tika
-    ports:
-      - ${PORT}:8000
+    expose:
+      - ${PAPERLESS_PORT}
+    networks:
+      - proxy_net
+      - internal
     volumes:
       - ${PAPERLESS_VOLUME}/data:/usr/src/paperless/data
       - ${PAPERLESS_VOLUME}/media:/usr/src/paperless/media
       - ${PAPERLESS_VOLUME}/consume:/usr/src/paperless/consume
       - ${PAPERLESS_VOLUME}/export:/usr/src/paperless/export
     env_file: .env
+
   gotenberg:
     image: docker.io/gotenberg/gotenberg:8.20
     restart: unless-stopped
@@ -35,11 +46,24 @@ services:
       - "gotenberg"
       - "--chromium-disable-javascript=true"
       - "--chromium-allow-list=file:///tmp/.*"
+    env_file: .env
+    networks:
+      - internal
+
   tika:
     image: docker.io/apache/tika:latest
     restart: unless-stopped
+    env_file: .env
+    networks:
+      - internal
+
 volumes:
   data:
   media:
   pgdata:
   redisdata:
+
+networks:
+  internal:
+  proxy_net:
+    external: true
