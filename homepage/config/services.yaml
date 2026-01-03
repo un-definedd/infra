@@ -1,95 +1,100 @@
 - Local:
+  - Nginx Proxy Manager:
+      icon: nginx.png
+      href: https://npm.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://npm.{{HOMEPAGE_VAR_DOMAIN}}
+      description: Photo Admin Web Dashboard
   - Pi-Hole Admin:
       icon: pi-hole.png
-      href: https://pihole.{{DOMAIN}}:/admin
-      siteMonitor: https://pihole.{{DOMAIN}}/admin
+      href: https://pihole.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://pihole.{{HOMEPAGE_VAR_DOMAIN}}
       description: Photo Admin Web Dashboard
   - Immich:
       icon: immich.png
-      href: https://photos.{{DOMAIN}}
-      siteMonitor: https://photos.{{DOMAIN}}
+      href: https://photos.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://photos.{{HOMEPAGE_VAR_DOMAIN}}
       description: Photo library
 
   - CloudCmd:
       icon: cloudcmd.png
-      href: https://cloudcmd.{{DOMAIN}}
-      siteMonitor: https://cloudcm.{{DOMAIN}}
+      href: https://cloudcmd.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://cloudcmd.{{HOMEPAGE_VAR_DOMAIN}}
       description: File browser
 
   - Dozzle:
       icon: dozzle.png
-      href: https://dozzle.{{DOMAIN}}
-      siteMonitor: https://dozzle.{{DOMAIN}}
+      href: https://dozzle.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://dozzle.{{HOMEPAGE_VAR_DOMAIN}}
       description: Docker logs monitoring
 
   - Glances:
       icon: glances.png
-      href: https://glances.{{DOMAIN}}
-      siteMonitor: https://glances.{{DOMAIN}}
+      href: https://glances.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://glances.{{HOMEPAGE_VAR_DOMAIN}}
       description: Top, but in the browser
 
   - Jellyfin:
       icon: jellyfin.png
-      href: https://jellyfin.{{DOMAIN}}
-      siteMonitor: https://jellyfin.{{DOMAIN}}
+      href: https://jellyfin.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://jellyfin.{{HOMEPAGE_VAR_DOMAIN}}
       description: Media server
 
   - Paperless-Ngx:
       icon: paperless-ngx.png
-      href: https://ngx.{{DOMAIN}}
-      siteMonitor: https://ngx.{{DOMAIN}}
+      href: https://ngx.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://ngx.{{HOMEPAGE_VAR_DOMAIN}}
       description: Document Management system
 
   - Qbittorrent:
       icon: qbittorrent.png
-      href: https://torrent.{{DOMAIN}}
-      siteMonitor: https://torrent.{{DOMAIN}}
+      href: https://torrent.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://torrent.{{HOMEPAGE_VAR_DOMAIN}}
       description: Download Stuff
 
   - Syncthing:
       icon: syncthing.png
-      href: https://sync.{{DOMAIN}}
-      siteMonitor: https://sync.{{DOMAIN}}
+      href: https://sync.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://sync.{{HOMEPAGE_VAR_DOMAIN}}
       description: Sync things between devices on the same network.
 
   - VaultWarden Admin:
       icon: bitwarden.png
-      href: https://vault.{{DOMAIN}}
-      siteMonitor: https://vault.{{DOMAIN}}
+      href: https://vault.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://vault.{{HOMEPAGE_VAR_DOMAIN}}
       description: Bitwarden but self hosted.
 
   - Portainer:
       icon: portainer.png
-      href: https://portainer.{{DOMAIN}}
-      siteMonitor: https://portainer.{{DOMAIN}}
+      href: https://portainer.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://portainer.{{HOMEPAGE_VAR_DOMAIN}}
       description: Docker manager
 
   - Uptime Kuma:
       icon: uptime-kuma.png
-      href: https://uptime.{{DOMAIN}}
-      siteMonitor: https://uptime.{{DOMAIN}}
+      href: https://uptime.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://uptime.{{HOMEPAGE_VAR_DOMAIN}}
       description: Service Monintoring
 
   - Emby:
       icon: emby.png
-      href: https://emby.{{DOMAIN}}
-      siteMonitor: https://emby.{{DOMAIN}}
+      href: https://emby.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://emby.{{HOMEPAGE_VAR_DOMAIN}}
       description: Media server
 
   - Stirling PDF:
       icon: stirling-pdf.png
-      href: https://pdf.{{DOMAIN}}
-      siteMonitor: https://pdf.{{DOMAIN}}
+      href: https://pdf.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://pdf.{{HOMEPAGE_VAR_DOMAIN}}
       description: PDF stuff
 
   - Copyparty:
       icon: sh-copyparty.webp
-      href: https://copyparty.{{DOMAIN}}
-      siteMonitor: https://copyparty.{{DOMAIN}}
+      href: https://copyparty.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://copyparty.{{HOMEPAGE_VAR_DOMAIN}}
       description: File server
 
   - Beszel:
       icon: beszel.png
-      href: https://metrics.{{DOMAIN}}
-      siteMonitor: https://metrics.{{DOMAIN}}
+      href: https://metrics.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://metrics.{{HOMEPAGE_VAR_DOMAIN}}
       description: Hardware Monitoring Dashboard
