@@ -1,170 +1,95 @@
 - Local:
   - Pi-Hole Admin:
       icon: pi-hole.png
-      href: https://{{HOMEPAGE_VAR_LOCAL_IP}}:8020/admin
-      siteMonitor: https://{{HOMEPAGE_VAR_LOCAL_IP}}:8020/admin
+      href: https://pihole.{{DOMAIN}}:/admin
+      siteMonitor: https://pihole.{{DOMAIN}}/admin
       description: Photo Admin Web Dashboard
   - Immich:
       icon: immich.png
-      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:2283
-      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:2283
+      href: https://photos.{{DOMAIN}}
+      siteMonitor: https://photos.{{DOMAIN}}
       description: Photo library
 
   - CloudCmd:
       icon: cloudcmd.png
-      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8002
-      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8002
+      href: https://cloudcmd.{{DOMAIN}}
+      siteMonitor: https://cloudcm.{{DOMAIN}}
       description: File browser
 
   - Dozzle:
       icon: dozzle.png
-      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8080
-      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8080
+      href: https://dozzle.{{DOMAIN}}
+      siteMonitor: https://dozzle.{{DOMAIN}}
       description: Docker logs monitoring
 
   - Glances:
       icon: glances.png
-      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:61208
-      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:61208
+      href: https://glances.{{DOMAIN}}
+      siteMonitor: https://glances.{{DOMAIN}}
       description: Top, but in the browser
 
   - Jellyfin:
       icon: jellyfin.png
-      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8096
-      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8096
+      href: https://jellyfin.{{DOMAIN}}
+      siteMonitor: https://jellyfin.{{DOMAIN}}
       description: Media server
 
   - Paperless-Ngx:
       icon: paperless-ngx.png
-      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8001
-      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8001
+      href: https://ngx.{{DOMAIN}}
+      siteMonitor: https://ngx.{{DOMAIN}}
       description: Document Management system
 
   - Qbittorrent:
       icon: qbittorrent.png
-      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8090
-      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8090
+      href: https://torrent.{{DOMAIN}}
+      siteMonitor: https://torrent.{{DOMAIN}}
       description: Download Stuff
 
   - Syncthing:
       icon: syncthing.png
-      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8384
-      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8384
+      href: https://sync.{{DOMAIN}}
+      siteMonitor: https://sync.{{DOMAIN}}
       description: Sync things between devices on the same network.
 
   - VaultWarden Admin:
       icon: bitwarden.png
-      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8081
-      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8081
+      href: https://vault.{{DOMAIN}}
+      siteMonitor: https://vault.{{DOMAIN}}
       description: Bitwarden but self hosted.
 
   - Portainer:
       icon: portainer.png
-      href: https://{{HOMEPAGE_VAR_LOCAL_IP}}:9443
-      siteMonitor: https://{{HOMEPAGE_VAR_LOCAL_IP}}:9443
+      href: https://portainer.{{DOMAIN}}
+      siteMonitor: https://portainer.{{DOMAIN}}
       description: Docker manager
 
   - Uptime Kuma:
       icon: uptime-kuma.png
-      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:3001/dashboard
-      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:3001/dashboard
+      href: https://uptime.{{DOMAIN}}
+      siteMonitor: https://uptime.{{DOMAIN}}
       description: Service Monintoring
 
   - Emby:
       icon: emby.png
-      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8069
-      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8069
+      href: https://emby.{{DOMAIN}}
+      siteMonitor: https://emby.{{DOMAIN}}
       description: Media server
 
   - Stirling PDF:
       icon: stirling-pdf.png
-      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8003
-      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8003
+      href: https://pdf.{{DOMAIN}}
+      siteMonitor: https://pdf.{{DOMAIN}}
       description: PDF stuff
 
   - Copyparty:
       icon: sh-copyparty.webp
-      href: https://{{HOMEPAGE_VAR_LOCAL_IP}}:3923
-      siteMonitor: https://{{HOMEPAGE_VAR_LOCAL_IP}}:3923
+      href: https://copyparty.{{DOMAIN}}
+      siteMonitor: https://copyparty.{{DOMAIN}}
       description: File server
 
   - Beszel:
       icon: beszel.png
-      href: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8060
-      siteMonitor: http://{{HOMEPAGE_VAR_LOCAL_IP}}:8060
-      description: Hardware Monitoring Dashboard
-
-- Tailscale:
-  - Pi-Hole Admin:
-      icon: pi-hole.png
-      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8020/admin
-      description: Photo Admin Web Dashboard
-  - Immich:
-      icon: immich.png
-      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:2283
-      description: Photo library
-
-  - CloudCmd:
-      icon: cloudcmd.png
-      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8002
-      description: File browser
-
-  - Dozzle:
-      icon: dozzle.png
-      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8080
-      description: Docker logs monitoring
-
-  - Glances:
-      icon: glances.png
-      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:61208
-      description: Top, but in the browser
-
-  - Jellyfin:
-      icon: jellyfin.png
-      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8096
-      description: Media server
-
-  - Paperless-Ngx:
-      icon: paperless-ngx.png
-      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8001
-      description: Document Management system
-
-  - Qbittorrent:
-      icon: qbittorrent.png
-      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:6881
-      description: Download Stuff
-
-  - Syncthing:
-      icon: syncthing.png
-      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8384
-      description: Sync things between devices on the same network.
-
-  - VaultWarden Admin:
-      icon: bitwarden.png
-      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8081
-      description: Bitwarden but self hosted.
-
-  - Portainer:
-      icon: portainer.png
-      href: https://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:9443
-      description: Docker manager
-
-  - Uptime Kuma:
-      icon: uptime-kuma.png
-      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:3001/dashboard
-      description: Service Monintoring
-
-  - Emby:
-      icon: emby.png
-      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8069
-      description: Media server
-
-  - Copyparty:
-      icon: sh-copyparty.webp
-      href: https://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:3923
-      description: File server
-
-  - Beszel:
-      icon: beszel.png
-      href: http://{{HOMEPAGE_VAR_TAILSCALE_DOMAIN}}:8060
+      href: https://metrics.{{DOMAIN}}
+      siteMonitor: https://metrics.{{DOMAIN}}
       description: Hardware Monitoring Dashboard
