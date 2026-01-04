@@ -8,7 +8,7 @@ services:
       - ${PORT}
     networks:
       - proxy_net
-    restart: always
+    restart: unless-stopped
     env_file: .env
 
 networks:

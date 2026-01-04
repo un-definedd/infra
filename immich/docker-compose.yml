@@ -19,7 +19,7 @@ services:
     depends_on:
       - redis
       - database
-    restart: always
+    restart: unless-stopped
     healthcheck:
       disable: false
 
@@ -37,7 +37,7 @@ services:
     env_file: .env
     networks:
       - internal
-    restart: always
+    restart: unless-stopped
     healthcheck:
       disable: false
 
@@ -48,7 +48,7 @@ services:
       - internal
     healthcheck:
       test: redis-cli ping || exit 1
-    restart: always
+    restart: unless-stopped
 
   database:
     container_name: immich_postgres
@@ -62,7 +62,7 @@ services:
       POSTGRES_INITDB_ARGS: '--data-checksums'
     volumes:
       - ${DB_DATA_LOCATION}:/var/lib/postgresql/data
-    restart: always
+    restart: unless-stopped
 
 volumes:
   model-cache:
