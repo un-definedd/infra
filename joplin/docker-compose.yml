@@ -1,0 +1,29 @@
+services:
+  app:
+    image: joplin/server:latest
+    container_name: joplin
+    depends_on:
+      - joplin_db
+    env_file: .env
+    networks:
+      - proxy_net
+      - joplin_internal
+    expose:
+      - ${APP_PORT}
+    restart: unless-stopped
+
+  joplin_db:
+    image: postgres:16
+    container_name: joplin_db
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    restart: unless-stopped
+    env_file: .env
+    networks:
+      - joplin_internal
+
+networks:
+  joplin_internal:
+    internal: true
+  proxy_net:
+    external: true

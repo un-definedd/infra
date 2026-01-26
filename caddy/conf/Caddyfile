@@ -1,0 +1,119 @@
+*.keshav11.in {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+		resolvers 1.1.1.1 1.0.0.1
+	}
+
+	@emby host emby.keshav11.in
+	handle @emby {
+		reverse_proxy emby:8069
+	}
+
+	@cloudcmd host cloudcmd.keshav11.in
+	handle @cloudcmd {
+		reverse_proxy cloudcmd:8002
+	}
+
+	@glances host glances.keshav11.in
+	handle @glances {
+		reverse_proxy glances:61208
+	}
+
+	@photos host photos.keshav11.in
+	handle @photos {
+		reverse_proxy immich_server:2283
+	}
+
+	@jellyfin host jellyfin.keshav11.in
+	handle @jellyfin {
+		reverse_proxy jellyfin:8096
+	}
+
+	@pihole host pihole.keshav11.in
+	handle @pihole {
+    encode zstd gzip
+    redir / /admin{uri}
+		reverse_proxy http://192.168.0.200:8019
+	}
+
+	@home host home.keshav11.in
+	handle @home {
+		reverse_proxy homepage:3000
+	}
+
+	@dozzle host dozzle.keshav11.in
+	handle @dozzle {
+		reverse_proxy dozzle:8010
+	}
+
+	@torrent host torrent.keshav11.in
+	handle @torrent {
+		reverse_proxy qbittorrent:8090
+	}
+
+	@syncthing host sync.keshav11.in
+	handle @syncthing {
+		reverse_proxy syncthing:8384
+	}
+
+	@portainer host portainer.keshav11.in
+	handle @portainer {
+		reverse_proxy https://portainer:9443 {
+			transport http {
+				tls_insecure_skip_verify
+			}
+		}
+	}
+
+	@uptime host uptime.keshav11.in
+	handle @uptime {
+		reverse_proxy uptime-kuma:3001
+	}
+
+	@pdf host pdf.keshav11.in
+	handle @pdf {
+		reverse_proxy stirling-pdf:8080
+	}
+
+	@copyparty host copyparty.keshav11.in
+	handle @copyparty {
+		reverse_proxy https://copyparty:3923 {
+			transport http {
+				tls_insecure_skip_verify
+			}
+		}
+	}
+
+	@metrics host metrics.keshav11.in
+	handle @metrics {
+		reverse_proxy beszel:8090
+	}
+
+	@paperless host paperless.keshav11.in
+	handle @paperless {
+		reverse_proxy paperless-ngx-webserver:8005
+	}
+
+	@vault host vault.keshav11.in
+	handle @vault {
+		reverse_proxy vaultwarden:8081
+	}
+
+	@auth host auth.keshav11.in
+	handle @auth {
+		reverse_proxy https://authentik_server:9444 {
+			transport http {
+				tls_insecure_skip_verify
+			}
+		}
+	}
+
+	@notes host notes.keshav11.in
+	handle @notes {
+		reverse_proxy joplin:22300
+	}
+
+	handle {
+		abort
+	}
+}
