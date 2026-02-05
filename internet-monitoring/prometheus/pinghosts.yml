@@ -1,0 +1,5 @@
+target:
+  - http://www.google.com/;google.com
+  - https://github.com/;github.com
+  - https://www.cloudflare.com//;cloudflare.com
+
