@@ -1,62 +1,62 @@
-*.keshav11.in {
+*.keshav11.dev {
 	tls {
 		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
 		resolvers 1.1.1.1 1.0.0.1
 	}
 
-	@emby host emby.keshav11.in
+	@emby host emby.keshav11.dev
 	handle @emby {
 		reverse_proxy emby:8069
 	}
 
-	@cloudcmd host cloudcmd.keshav11.in
+	@cloudcmd host cloudcmd.keshav11.dev
 	handle @cloudcmd {
 		reverse_proxy cloudcmd:8002
 	}
 
-	@glances host glances.keshav11.in
+	@glances host glances.keshav11.dev
 	handle @glances {
 		reverse_proxy glances:61208
 	}
 
-	@photos host photos.keshav11.in
+	@photos host photos.keshav11.dev
 	handle @photos {
 		reverse_proxy immich_server:2283
 	}
 
-	@jellyfin host jellyfin.keshav11.in
+	@jellyfin host jellyfin.keshav11.dev
 	handle @jellyfin {
 		reverse_proxy jellyfin:8096
 	}
 
-	@pihole host pihole.keshav11.in
+	@pihole host pihole.keshav11.dev
 	handle @pihole {
     encode zstd gzip
     redir / /admin{uri}
-		reverse_proxy http://192.168.0.200:8019
+		reverse_proxy http://192.168.1.200:8019
 	}
 
-	@home host home.keshav11.in
+	@home host home.keshav11.dev
 	handle @home {
 		reverse_proxy homepage:3000
 	}
 
-	@dozzle host dozzle.keshav11.in
+	@dozzle host dozzle.keshav11.dev
 	handle @dozzle {
 		reverse_proxy dozzle:8010
 	}
 
-	@torrent host torrent.keshav11.in
+	@torrent host torrent.keshav11.dev
 	handle @torrent {
 		reverse_proxy qbittorrent:8090
 	}
 
-	@syncthing host sync.keshav11.in
+	@syncthing host sync.keshav11.dev
 	handle @syncthing {
 		reverse_proxy syncthing:8384
 	}
 
-	@portainer host portainer.keshav11.in
+	@portainer host portainer.keshav11.dev
 	handle @portainer {
 		reverse_proxy https://portainer:9443 {
 			transport http {
@@ -65,17 +65,17 @@
 		}
 	}
 
-	@uptime host uptime.keshav11.in
+	@uptime host uptime.keshav11.dev
 	handle @uptime {
 		reverse_proxy uptime-kuma:3001
 	}
 
-	@pdf host pdf.keshav11.in
+	@pdf host pdf.keshav11.dev
 	handle @pdf {
 		reverse_proxy stirling-pdf:8080
 	}
 
-	@copyparty host copyparty.keshav11.in
+	@copyparty host copyparty.keshav11.dev
 	handle @copyparty {
 		reverse_proxy https://copyparty:3923 {
 			transport http {
@@ -84,22 +84,22 @@
 		}
 	}
 
-	@metrics host metrics.keshav11.in
+	@metrics host metrics.keshav11.dev
 	handle @metrics {
 		reverse_proxy beszel:8090
 	}
 
-	@paperless host paperless.keshav11.in
+	@paperless host paperless.keshav11.dev
 	handle @paperless {
 		reverse_proxy paperless-ngx-webserver:8005
 	}
 
-	@vault host vault.keshav11.in
+	@vault host vault.keshav11.dev
 	handle @vault {
 		reverse_proxy vaultwarden:8081
 	}
 
-	@auth host auth.keshav11.in
+	@auth host auth.keshav11.dev
 	handle @auth {
 		reverse_proxy https://authentik_server:9444 {
 			transport http {
@@ -108,9 +108,14 @@
 		}
 	}
 
-	@notes host notes.keshav11.in
+	@notes host notes.keshav11.dev
 	handle @notes {
 		reverse_proxy joplin:22300
+	}
+
+	@net host net.keshav11.dev
+	handle @net {
+		reverse_proxy http://192.168.1.200:3000
 	}
 
 	handle {
