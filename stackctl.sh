@@ -28,18 +28,18 @@ command -v docker >/dev/null 2>&1 || {
 }
 
 readonly server=(
-  # authentik
-  # beszel
-  # caddy
-  # cloudcmd
-  # copyparty
-  # dozzle
-  # emby
-  # glances
-  # homepage
-  # immich
-  # jellyfin
-  # joplin
+  authentik
+  beszel
+  caddy
+  cloudcmd
+  copyparty
+  dozzle
+  emby
+  glances
+  homepage
+  immich
+  jellyfin
+  joplin
   paperless-ngx
   portainer
   qbittorrent
@@ -51,7 +51,7 @@ readonly server=(
 )
 
 readonly pi=(
-  internet_monitoring
+  internet-monitoring
 )
 
 declare -n services="$host"
