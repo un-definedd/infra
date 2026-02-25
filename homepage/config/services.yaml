@@ -2,7 +2,6 @@
   - Pi-Hole Admin:
       icon: pi-hole.png
       href: https://pihole.{{HOMEPAGE_VAR_DOMAIN}}
-      siteMonitor: https://{{PIDNS_IP}}:8020
       description: Photo Admin Web Dashboard
   - Immich:
       icon: immich.png
