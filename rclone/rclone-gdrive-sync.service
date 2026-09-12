@@ -1,0 +1,14 @@
+[Unit]
+Description=Sync Syncthing folders to Google Drive
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+
+User=keshav
+Group=keshav
+
+Environment=RCLONE_CONFIG=/home/keshav/.config/rclone/rclone.conf
+
+ExecStart=/home/keshav/docker/rclone/rclone-sync.sh
