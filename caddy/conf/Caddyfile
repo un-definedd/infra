@@ -31,8 +31,8 @@
 
 	@pihole host pihole.keshav11.dev
 	handle @pihole {
-    encode zstd gzip
-    redir / /admin{uri}
+		encode zstd gzip
+		redir / /admin{uri}
 		reverse_proxy http://192.168.1.200:8019
 	}
 
