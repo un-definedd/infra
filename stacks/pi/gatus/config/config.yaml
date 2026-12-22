@@ -49,6 +49,14 @@ endpoints:
       - "[STATUS] == 200"
       - "[CERTIFICATE_EXPIRATION] > 336h"
 
+  - name: Stirling PDF
+    group: Pi (Always On)
+    url: https://pdf.keshav11.dev/
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 336h"
+
   - name: Pi-hole DNS
     group: Pi (Always On)
     url: 192.168.1.200

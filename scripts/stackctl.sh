@@ -31,7 +31,7 @@ command -v docker >/dev/null 2>&1 || {
   exit 1
 }
 
-# homepage and gatus (replaced uptime-kuma) live in stacks/pi/ and are managed by Ansible.
+# homepage, gatus (replaced uptime-kuma) and stirling-pdf live in stacks/pi/ and are managed by Ansible.
 readonly server=(
   authentik
   beszel
@@ -47,7 +47,6 @@ readonly server=(
   paperless-ngx
   portainer
   qbittorrent
-  stirling_pdf
   syncthing
   vaultvarden
 )

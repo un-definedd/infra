@@ -30,7 +30,7 @@
 	}
 
 	# home.keshav11.dev, status.keshav11.dev, pihole.keshav11.dev, grafana.keshav11.dev,
-	# and net.keshav11.dev are served by Caddy on the Pi (ansible/roles/caddy).
+	# net.keshav11.dev, cctv.keshav11.dev and pdf.keshav11.dev are served by Caddy on the Pi (ansible/roles/caddy).
 
 	@dozzle host dozzle.keshav11.dev
 	handle @dozzle {
@@ -54,11 +54,6 @@
 				tls_insecure_skip_verify
 			}
 		}
-	}
-
-	@pdf host pdf.keshav11.dev
-	handle @pdf {
-		reverse_proxy stirling-pdf:8080
 	}
 
 	@copyparty host copyparty.keshav11.dev

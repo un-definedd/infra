@@ -47,12 +47,6 @@
       siteMonitor: https://portainer.{{HOMEPAGE_VAR_DOMAIN}}
       description: Docker Manager
 
-  - Stirling PDF:
-      icon: stirling-pdf.png
-      href: https://pdf.{{HOMEPAGE_VAR_DOMAIN}}
-      siteMonitor: https://pdf.{{HOMEPAGE_VAR_DOMAIN}}
-      description: PDF Tools
-
   - Copyparty:
       icon: sh-copyparty.webp
       href: https://copyparty.{{HOMEPAGE_VAR_DOMAIN}}

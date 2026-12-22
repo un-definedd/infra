@@ -27,3 +27,9 @@
       href: https://cctv.{{HOMEPAGE_VAR_DOMAIN}}
       siteMonitor: https://cctv.{{HOMEPAGE_VAR_DOMAIN}}
       description: Cameras (NVR)
+
+  - Stirling PDF:
+      icon: stirling-pdf.png
+      href: https://pdf.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://pdf.{{HOMEPAGE_VAR_DOMAIN}}
+      description: PDF Tools

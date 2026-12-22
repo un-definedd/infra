@@ -1,4 +1,4 @@
-# Deploys lightweight always-on apps (Gatus, Homepage) on the Pi.
+# Deploys lightweight always-on apps (Gatus, Homepage, Stirling PDF) on the Pi.
 - name: Create app directories
   ansible.builtin.file:
     path: "{{ stacks_dir }}/{{ item }}"
@@ -10,6 +10,7 @@
     - gatus/data
     - homepage
     - homepage/config
+    - stirling-pdf
 
 - name: Copy Gatus compose file
   ansible.builtin.copy:
@@ -82,11 +83,17 @@
     state: directory
     mode: "0755"
 
+- name: Copy Stirling PDF compose file
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../stacks/pi/stirling-pdf/docker-compose.yml"
+    dest: "{{ stacks_dir }}/stirling-pdf/docker-compose.yml"
+    mode: "0644"
+
 - name: Start Pi apps
   ansible.builtin.command:
     cmd: docker compose up -d --remove-orphans
     chdir: "{{ stacks_dir }}/{{ item }}"
-  loop: [gatus, homepage]
+  loop: [gatus, homepage, stirling-pdf]
   register: pi_apps_up
   changed_when: "'Started' in pi_apps_up.stderr or 'Recreated' in pi_apps_up.stderr"
   when: not ansible_check_mode
@@ -128,4 +135,15 @@
   retries: 30
   delay: 3
   until: homepage_ready.status == 200
+  when: not ansible_check_mode
+
+# Java takes a minute or so to start on the Pi.
+- name: Wait for Stirling PDF
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3003/api/v1/info/status
+    status_code: [200]
+  register: stirling_ready
+  retries: 60
+  delay: 4
+  until: stirling_ready.status == 200
   when: not ansible_check_mode

@@ -4,7 +4,7 @@ statusStyle: dot
 layout:
   Pi (Always On):
     style: row
-    columns: 4
+    columns: 5
   Home Server:
     style: row
     columns: 4

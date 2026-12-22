@@ -44,7 +44,7 @@ The only thing to keep is the key, in Bitwarden.
 | `pihole` | Install, settings, local names, blocklists |
 | `pihole_backup` | Verified daily backup in `/var/backups/pihole`, kept 30 days |
 | `tailscale` | Reach the home network from anywhere |
-| `pi_apps` | Lightweight always-on apps on the Pi (`gatus`, `homepage`) |
+| `pi_apps` | Lightweight always-on apps on the Pi (`gatus`, `homepage`, `stirling-pdf`) |
 | `caddy` | HTTPS addresses for this machine's own pages |
 | `monitoring` | The [`stacks/pi/monitoring`](../stacks/pi/monitoring) stack and the DNS/Unbound/Tailscale check |
 
