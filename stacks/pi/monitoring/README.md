@@ -11,7 +11,7 @@ next to the deployed copy in `/opt/home-server/internet-monitoring`.
 |---|---|
 | DNS health | Pi-hole and Unbound status, refused devices, last backup |
 | Internet connection | Test websites, speed test |
-| Node Exporter Full | The machine: CPU, memory, disk, network |
+| Pi hardware | The machine: CPU, memory, disk, network |
 
 Grafana is at `http://<host>:3000`. Prometheus and Alertmanager are not published;
 query them through Grafana's Explore page.
