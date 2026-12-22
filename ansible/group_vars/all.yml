@@ -10,3 +10,10 @@ docker_cidr: 172.16.0.0/12
 # Where stacks managed by Ansible are deployed.
 stacks_dir: /opt/home-server
 textfile_dir: /var/lib/node_exporter/textfile
+
+# Public keys that may log in, on every machine. These are not secret. To take
+# one away, add `state: absent` and run ./run site.yml --tags ssh; only then
+# delete the line. Keys not listed here are left alone.
+ssh_authorized_keys:
+  - name: personal
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBsEWfHPjZ5yYt7vXTjLw4HCZTsGoD4Z3X83qO8EPiVa

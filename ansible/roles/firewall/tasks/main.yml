@@ -5,7 +5,7 @@
     to_port: "{{ item.0.port | string }}"
     proto: "{{ item.0.proto }}"
     comment: "{{ item.0.comment }}"
-  loop: "{{ firewall_rules | product([lan_cidr] + lan_cidr6) | list }}"
+  loop: "{{ (firewall_rules + firewall_rules_proxy) | product([lan_cidr] + lan_cidr6) | list }}"
   loop_control:
     label: "{{ item.0.comment }} {{ item.0.port }}/{{ item.0.proto }} from {{ item.1 }}"
 

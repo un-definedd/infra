@@ -10,8 +10,9 @@ pihole_password: ""
 pihole_settings:
   dns.upstreams: ["127.0.0.1#5335"]
   dns.interface: "{{ ansible_facts['default_ipv4']['interface'] }}"
-  # Answer directly attached networks only. A Tailscale client would need ALL.
-  dns.listeningMode: LOCAL
+  # LOCAL answers directly attached networks only, which leaves out Tailscale
+  # devices. With ALL, the firewall role is what keeps everyone else out.
+  dns.listeningMode: "{{ 'ALL' if 'remote_access' in group_names else 'LOCAL' }}"
   dns.hosts: "{{ pihole_hosts }}"
   dns.cnameRecords: >-
     {{ pihole_internal_names

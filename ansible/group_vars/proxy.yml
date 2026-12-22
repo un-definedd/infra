@@ -1,0 +1,5 @@
+# Machines that run Caddy for their own services.
+firewall_rules_proxy:
+  - { port: 80, proto: tcp, comment: http }
+  - { port: 443, proto: tcp, comment: https }
+  - { port: 443, proto: udp, comment: https (http3) }

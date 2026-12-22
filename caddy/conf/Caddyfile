@@ -29,13 +29,6 @@
 		reverse_proxy jellyfin:8096
 	}
 
-	@pihole host pihole.keshav11.dev
-	handle @pihole {
-		encode zstd gzip
-		redir / /admin{uri}
-		reverse_proxy http://192.168.1.200:8019
-	}
-
 	@home host home.keshav11.dev
 	handle @home {
 		reverse_proxy homepage:3000
@@ -111,11 +104,6 @@
 	@notes host notes.keshav11.dev
 	handle @notes {
 		reverse_proxy joplin:22300
-	}
-
-	@net host net.keshav11.dev
-	handle @net {
-		reverse_proxy http://192.168.1.200:3000
 	}
 
 	handle {

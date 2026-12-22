@@ -4,7 +4,7 @@ Everything that runs at home.
 
 | Machine | Runs | Managed by |
 |---|---|---|
-| `pi` (192.168.1.200) | Pi-hole, Unbound, Prometheus, Grafana, Alertmanager | [`ansible/`](ansible/README.md) |
+| `pi` (192.168.1.200) | Pi-hole, Unbound, Prometheus, Grafana, Alertmanager, Tailscale, Caddy for its own pages | [`ansible/`](ansible/README.md) |
 | `server` (192.168.1.100) | The Docker stacks in this repository | `stackctl.sh server update`, by hand for now |
 
 Devices get their DNS server from the ISP router's DHCP, which hands out

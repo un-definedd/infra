@@ -70,7 +70,9 @@ if [[ "$1" == edit-secrets ]]; then
   exit
 fi
 
-if [[ ! -d .collections/ansible_collections/community/general ]]; then
+# Again whenever requirements.yml changes.
+if ! cmp -s requirements.yml .collections/installed.yml; then
   uvx --from "$CORE" ansible-galaxy collection install -r requirements.yml -p .collections
+  cp requirements.yml .collections/installed.yml
 fi
 exec uvx --from "$CORE" ansible-playbook -e @secrets.yml "$@"

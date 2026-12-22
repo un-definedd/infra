@@ -2,4 +2,6 @@ ssh_port: 22
 # port, proto, comment; docker: true also admits containers on this host.
 firewall_rules:
   - { port: "{{ ssh_port }}", proto: tcp, comment: ssh }
+# Added to the list above by group_vars/proxy.yml.
+firewall_rules_proxy: []
 firewall_legacy_rules: []

@@ -1,0 +1,5 @@
+caddy_image: ghcr.io/caddybuilds/caddy-cloudflare:2.11.9
+caddy_domain: keshav11.dev
+# Each site is <name>.<caddy_domain>. home: where / redirects to, optional.
+caddy_sites: []
+cloudflare_api_token: ""

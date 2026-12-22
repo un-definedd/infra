@@ -3,6 +3,10 @@ ssh_port: 2222
 # Key login confirmed on 2026-12-22.
 ssh_password_authentication: false
 
+caddy_sites:
+  - { name: pihole, upstream: "127.0.0.1:8019", home: /admin/ }
+  - { name: net, upstream: "127.0.0.1:3000" }
+
 # Open-to-anyone rules that existed before this playbook.
 firewall_legacy_rules:
   - { port: 2222, proto: tcp }

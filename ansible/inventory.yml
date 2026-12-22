@@ -12,3 +12,11 @@ all:
     monitoring:
       hosts:
         pi:
+    # Machines that let your Tailscale devices reach the home network.
+    remote_access:
+      hosts:
+        pi:
+    # Machines that run Caddy for their own web pages.
+    proxy:
+      hosts:
+        pi:

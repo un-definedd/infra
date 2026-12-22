@@ -1,0 +1,2 @@
+# Networks this machine shares with your other Tailscale devices.
+tailscale_routes: ["{{ lan_cidr }}"]

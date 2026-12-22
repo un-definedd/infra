@@ -22,3 +22,16 @@
   roles:
     - { role: docker, tags: docker }
     - { role: monitoring, tags: monitoring }
+
+- name: Remote access machines
+  hosts: remote_access
+  become: true
+  roles:
+    - { role: tailscale, tags: tailscale }
+
+- name: Proxy machines
+  hosts: proxy
+  become: true
+  roles:
+    - { role: docker, tags: docker }
+    - { role: caddy, tags: caddy }

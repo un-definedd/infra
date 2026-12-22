@@ -1,0 +1,82 @@
+# Same file names as Tailscale's own installer, so both never add the
+# repository twice.
+- name: Add Tailscale's signing key
+  ansible.builtin.get_url:
+    url: "https://pkgs.tailscale.com/stable/debian/{{ ansible_facts['distribution_release'] }}.noarmor.gpg"
+    dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
+    mode: "0644"
+
+- name: Add Tailscale's apt repository
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/tailscale.list
+    mode: "0644"
+    content: |
+      deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/debian {{ ansible_facts['distribution_release'] }} main
+  register: tailscale_repo
+
+- name: Install Tailscale
+  ansible.builtin.apt:
+    name: tailscale
+    update_cache: "{{ tailscale_repo is changed }}"
+  register: tailscale_install
+
+# Needed to pass traffic on to the home network.
+- name: Allow forwarding
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-tailscale.conf
+    mode: "0644"
+    content: |
+      net.ipv4.ip_forward = 1
+      net.ipv6.conf.all.forwarding = 1
+  notify: Apply forwarding
+
+- name: Connect to Tailscale
+  when: not (ansible_check_mode and tailscale_install is changed)
+  block:
+    - name: Start Tailscale
+      ansible.builtin.systemd_service:
+        name: tailscaled
+        enabled: true
+        state: started
+
+    - name: Read the Tailscale state
+      ansible.builtin.command: tailscale status --json
+      register: tailscale_status
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      retries: 10
+      delay: 2
+      until: (tailscale_status.stdout | default('{}', true) | from_json).BackendState | default('NoState') not in ['NoState', 'Starting']
+
+    # accept-dns=false: this machine is the DNS server, so it must not take its
+    # own DNS settings from Tailscale.
+    - name: Set the shared routes
+      ansible.builtin.command: >-
+        tailscale set --accept-dns=false --advertise-routes={{ tailscale_routes | join(',') }}
+      changed_when: false
+      when: not ansible_check_mode
+
+    # Signing in needs a person. The timeout stops the wait, not the sign-in:
+    # the link stays valid.
+    - name: Ask for a sign-in link
+      ansible.builtin.command: >-
+        tailscale up --timeout=15s --accept-dns=false --advertise-routes={{ tailscale_routes | join(',') }}
+      changed_when: true
+      failed_when: false
+      when: not ansible_check_mode and
+            (tailscale_status.stdout | from_json).BackendState != 'Running'
+
+    - name: Read the Tailscale state again
+      ansible.builtin.command: tailscale status --json
+      register: tailscale_status
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Say what is left to do by hand
+      ansible.builtin.debug:
+        msg:
+          - "Sign in: {{ (tailscale_status.stdout | from_json).AuthURL | default('run: sudo tailscale up', true) }}"
+          - "Then at https://login.tailscale.com/admin/machines approve the route and turn off key expiry."
+      when: (tailscale_status.stdout | from_json).BackendState != 'Running'

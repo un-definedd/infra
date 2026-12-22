@@ -37,12 +37,14 @@ The only thing to keep is the key, in Bitwarden.
 | Role | Does |
 |---|---|
 | `base` | Daily security updates. Never reboots by itself; an alert says when to |
-| `ssh` | Port, no root login, password login on or off |
+| `ssh` | Who can log in, port, no root login, password login on or off |
 | `firewall` | ufw, open to the home network only, published Docker ports included |
 | `docker` | Docker from Docker's own repository |
 | `unbound` | Recursive resolver on `127.0.0.1:5335` |
 | `pihole` | Install, settings, local names, blocklists |
 | `pihole_backup` | Verified daily backup in `/var/backups/pihole`, kept 30 days |
+| `tailscale` | Reach the home network from anywhere |
+| `caddy` | HTTPS addresses for this machine's own pages |
 | `monitoring` | The [`internet-monitoring`](../internet-monitoring) stack and the DNS check |
 
 Pi-hole itself is upgraded by hand: read the release notes, then
@@ -71,9 +73,28 @@ Check that the key works, then set `ssh_password_authentication: false`:
 ssh -o PasswordAuthentication=no pi true && echo key works
 ```
 
+## Who can log in
+
+`ssh_authorized_keys` in `group_vars/all.yml` lists the public keys every machine
+accepts. The private halves stay in Bitwarden, or on the machine they belong to.
+Add a line and run `./run site.yml --tags ssh`. To remove a key, set
+`state: absent` on it and run the same command before deleting the line.
+
 ## Tailscale
 
-Not managed here. The firewall allows a subnet router elsewhere on the network,
-because its traffic arrives from a home address. If Tailscale is installed on a
-DNS machine itself, allow port 53 on `tailscale0` and set `dns.listeningMode` to
-`ALL`, since Pi-hole's `LOCAL` refuses addresses outside attached networks.
+Machines in `remote_access` let your Tailscale devices reach the home network.
+Only signing in is by hand: the first run prints a link. Then, in the
+[admin console](https://login.tailscale.com/admin/machines), approve the route
+and turn off key expiry for that machine.
+
+- Tailscale opens every port of the machine to your own Tailscale devices, ahead
+  of ufw. Limit that in Tailscale's access rules, not here.
+- Pi-hole answers any address it can be reached from on these machines
+  (`dns.listeningMode: ALL`). The firewall keeps out everything except the home
+  network and Tailscale.
+
+## Web addresses
+
+Machines in `proxy` run a small Caddy for their own pages, listed as
+`caddy_sites` in `host_vars`. Each name also needs a line in `pihole_hosts`
+(`group_vars/dns.yml`). The server keeps its own Caddy, in [`caddy/`](../caddy).

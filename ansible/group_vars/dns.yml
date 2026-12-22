@@ -8,6 +8,8 @@ firewall_rules:
 
 pihole_hosts:
   - 192.168.1.100 internal.keshav11.dev
+  # Served by Caddy on the Pi itself, so they work while the server is off.
+  - 192.168.1.200 pihole.keshav11.dev net.keshav11.dev
 # Each name becomes <name>.keshav11.dev -> internal.keshav11.dev (the home server).
 pihole_internal_names:
   - jellyfin
@@ -15,7 +17,6 @@ pihole_internal_names:
   - photos
   - npm
   - home
-  - pihole
   - dozzle
   - glances
   - torrent
@@ -31,5 +32,4 @@ pihole_internal_names:
   - dockge
   - auth
   - notes
-  - net
   - cctv
