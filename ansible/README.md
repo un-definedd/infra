@@ -10,8 +10,10 @@ cp secrets.example.yml secrets.yml   # once, then fill it in
 ./run patch.yml                      # back up, patch, reboot if needed, check DNS
 ```
 
-Add `--limit <machine>` for one machine, `--tags <role>` for one role, and
-`-k` if you log in with a password instead of a key (needs `sshpass`).
+Add `--limit <machine>` for one machine or `--tags <role>` for one role.
+
+If your SSH key has a passphrase, unlock it once first: `ssh-add`. A new machine
+that still uses passwords needs `-k` on the first run, and `sshpass` installed.
 
 ## What each role does
 
