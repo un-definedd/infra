@@ -254,28 +254,31 @@
       }
     },
     {
-      "id": 10,
-      "type": "timeseries",
-      "title": "Top Active DNS Clients (queries / 5m)",
+      "id": 17,
+      "type": "bargauge",
+      "title": "Top Requested Domains (24h)",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
       "targets": [
         {
-          "expr": "pihole_top_client_queries_5m",
-          "legendFormat": "{{client}}",
+          "expr": "sort_desc(pihole_top_domain_queries_24h)",
+          "instant": true,
+          "legendFormat": "{{domain}}",
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" }
         }
       ],
       "options": {
-        "legend": { "displayMode": "list", "placement": "bottom" },
-        "tooltip": { "mode": "multi" }
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "namePlacement": "left",
+        "reduceOptions": { "calcs": ["lastNotNull"] }
       },
       "fieldConfig": {
         "defaults": {
           "unit": "none",
           "min": 0,
-          "custom": { "lineWidth": 2, "fillOpacity": 8 }
+          "color": { "mode": "fixed", "fixedColor": "blue" }
         },
         "overrides": []
       }
@@ -385,6 +388,7 @@
       "targets": [
         {
           "expr": "probe_success{job=\"https_local\"}",
+          "instant": true,
           "legendFormat": "{{humanname}}",
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" }
@@ -453,7 +457,7 @@
       "gridPos": { "x": 12, "y": 24, "w": 12, "h": 7 },
       "targets": [
         {
-          "expr": "probe_duration_seconds{job=\"https_local\"}",
+          "expr": "probe_duration_seconds{job=\"https_local\"} and on(instance) (probe_success{job=\"https_local\"} @ end())",
           "legendFormat": "{{humanname}}",
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" }
@@ -466,6 +470,33 @@
       "fieldConfig": {
         "defaults": {
           "unit": "s",
+          "min": 0,
+          "custom": { "lineWidth": 2, "fillOpacity": 8 }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Top Active DNS Clients (queries / 5m)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "x": 0, "y": 31, "w": 24, "h": 8 },
+      "targets": [
+        {
+          "expr": "pihole_top_client_queries_5m",
+          "legendFormat": "{{client}}",
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" }
+        }
+      ],
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
           "min": 0,
           "custom": { "lineWidth": 2, "fillOpacity": 8 }
         },

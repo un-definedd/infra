@@ -107,6 +107,16 @@ try:
         (now - 300,),
     ):
         print(f'pihole_top_client_queries_5m{{client="{esc(client)}"}} {cnt}')
+
+    print("# HELP pihole_top_domain_queries_24h Top 10 requested domains by query count in the last 24 hours.")
+    print("# TYPE pihole_top_domain_queries_24h gauge")
+    for domain, cnt in cur.execute(
+        "SELECT domain, COUNT(*) AS c FROM queries WHERE timestamp >= ? GROUP BY domain ORDER BY c DESC LIMIT 10",
+        (now - 86400,),
+    ):
+        # Not esc(): two names must never become one label, or node-exporter rejects the file.
+        label = str(domain).replace("\\", r"\\").replace('"', r'\"').replace("\n", r"\n")
+        print(f'pihole_top_domain_queries_24h{{domain="{label}"}} {cnt}')
     con.close()
 except Exception:
     pass
