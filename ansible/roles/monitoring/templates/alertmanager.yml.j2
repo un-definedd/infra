@@ -1,6 +1,6 @@
 # Managed by Ansible.
 route:
-{% if telegram_bot_token and telegram_chat_id %}
+{% if telegram.bot_token | default('') and telegram.chat_id | default('') %}
   receiver: telegram
 {% else %}
   receiver: nobody
@@ -17,11 +17,11 @@ inhibit_rules:
 
 receivers:
   - name: nobody
-{% if telegram_bot_token and telegram_chat_id %}
+{% if telegram.bot_token | default('') and telegram.chat_id | default('') %}
   - name: telegram
     telegram_configs:
       - bot_token_file: /etc/alertmanager/telegram_token
-        chat_id: {{ telegram_chat_id }}
+        chat_id: {{ telegram.chat_id }}
         parse_mode: ""
         send_resolved: true
         message: |-

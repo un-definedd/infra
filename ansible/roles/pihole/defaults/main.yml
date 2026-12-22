@@ -2,8 +2,8 @@ pihole_hosts: []
 pihole_internal_domain: keshav11.dev
 pihole_internal_target: internal.keshav11.dev
 pihole_internal_names: []
-# Set in secrets.yml to manage the admin password; empty leaves it alone.
-pihole_password: ""
+# Set pihole.password in secrets.yml to manage the admin password; empty leaves it alone.
+pihole: {}
 
 # Every setting that differs from Pi-hole's defaults. Anything not listed is
 # left as it is on the machine.

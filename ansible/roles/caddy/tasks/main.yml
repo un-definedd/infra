@@ -1,7 +1,7 @@
 - name: Check the Cloudflare token is set
   ansible.builtin.assert:
-    that: cloudflare_api_token | length > 0
-    fail_msg: Set cloudflare_api_token with ./run edit-secrets
+    that: (cloudflare.api_token | default('')) | length > 0
+    fail_msg: Set cloudflare.api_token with ./run edit-secrets
     quiet: true
 
 - name: Create directories
@@ -21,7 +21,7 @@
     dest: "{{ stacks_dir }}/caddy/.env"
     mode: "0600"
     content: |
-      CLOUDFLARE_API_TOKEN={{ cloudflare_api_token }}
+      CLOUDFLARE_API_TOKEN={{ cloudflare.api_token }}
   no_log: true
 
 - name: Write the Caddyfile
