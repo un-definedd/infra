@@ -11,11 +11,11 @@
       siteMonitor: https://grafana.{{HOMEPAGE_VAR_DOMAIN}}/api/health
       description: DNS, Network & Pi Monitoring
 
-  - Uptime Kuma:
-      icon: uptime-kuma.png
-      href: https://uptime.{{HOMEPAGE_VAR_DOMAIN}}
-      siteMonitor: https://uptime.{{HOMEPAGE_VAR_DOMAIN}}
-      description: Service Uptime Monitoring
+  - Status (Gatus):
+      icon: gatus.png
+      href: https://status.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://status.{{HOMEPAGE_VAR_DOMAIN}}/health
+      description: Service Uptime & Status Page
 
 - Home Server:
   - Immich:

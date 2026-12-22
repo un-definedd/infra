@@ -1,0 +1,94 @@
+# Gatus status page & uptime monitor configuration (managed via Ansible).
+# Edit endpoints here and run `./run site.yml --tags pi_apps` to apply.
+
+ui:
+  title: Homelab Status
+  header: Homelab Status
+  default-sort-by: group
+
+storage:
+  type: sqlite
+  path: /data/data.db
+
+# Telegram credentials come from .env (populated from ansible/secrets.yml).
+# Alertmanager already sends Telegram alerts for Pi-hole/DNS/Router/HTTPS;
+# flip `enabled: true` on any endpoint below if you also want Gatus to alert.
+alerting:
+  telegram:
+    token: "${TELEGRAM_BOT_TOKEN}"
+    id: "${TELEGRAM_CHAT_ID}"
+    default-alert:
+      enabled: false
+      failure-threshold: 3
+      success-threshold: 2
+      send-on-resolved: true
+
+endpoints:
+  # --- Pi (Always On) ---
+  - name: Pi-hole
+    group: Pi (Always On)
+    url: https://pihole.keshav11.dev/admin/
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 336h"
+
+  - name: Grafana
+    group: Pi (Always On)
+    url: https://grafana.keshav11.dev/api/health
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 336h"
+
+  - name: Homepage
+    group: Pi (Always On)
+    url: https://home.keshav11.dev/
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 336h"
+
+  - name: Pi-hole DNS
+    group: Pi (Always On)
+    url: 192.168.1.200
+    interval: 60s
+    dns:
+      query-name: example.com
+      query-type: A
+    conditions:
+      - "[DNS_RCODE] == NOERROR"
+
+  # --- Network ---
+  - name: Router
+    group: Network
+    url: icmp://192.168.1.1
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+
+  - name: NVR
+    group: Network
+    url: icmp://192.0.2.10
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+
+  - name: Internet (Cloudflare)
+    group: Network
+    url: https://1.1.1.1
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+
+  # --- Home Server ---
+  - name: Home Server
+    group: Home Server
+    url: icmp://192.168.1.100
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+    alerts:
+      # Flip to true once the home server is back online.
+      - type: telegram
+        enabled: false

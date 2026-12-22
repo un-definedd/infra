@@ -31,7 +31,7 @@ command -v docker >/dev/null 2>&1 || {
   exit 1
 }
 
-# homepage and uptime-kuma moved to stacks/pi/ and are managed by Ansible.
+# homepage and gatus (replaced uptime-kuma) live in stacks/pi/ and are managed by Ansible.
 readonly server=(
   authentik
   beszel

@@ -7,7 +7,7 @@ caddy_sites:
   - { name: pihole, upstream: "127.0.0.1:8019", home: /admin/ }
   - { name: grafana, upstream: "127.0.0.1:3000" }
   - { name: net, redirect_to: "https://grafana.keshav11.dev" }
-  - { name: uptime, upstream: "127.0.0.1:3001" }
+  - { name: status, upstream: "127.0.0.1:3001" }
   - { name: home, upstream: "127.0.0.1:3002" }
 
 # Open-to-anyone rules that existed before this playbook.

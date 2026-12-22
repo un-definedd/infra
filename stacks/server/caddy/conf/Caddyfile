@@ -29,7 +29,7 @@
 		reverse_proxy jellyfin:8096
 	}
 
-	# home.keshav11.dev, uptime.keshav11.dev, pihole.keshav11.dev, grafana.keshav11.dev,
+	# home.keshav11.dev, status.keshav11.dev, pihole.keshav11.dev, grafana.keshav11.dev,
 	# and net.keshav11.dev are served by Caddy on the Pi (ansible/roles/caddy).
 
 	@dozzle host dozzle.keshav11.dev

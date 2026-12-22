@@ -16,7 +16,7 @@ all:
     remote_access:
       hosts:
         pi:
-    # Machines that run lightweight always-on apps (Uptime Kuma, Homepage).
+    # Machines that run lightweight always-on apps (Gatus, Homepage).
     pi_apps:
       hosts:
         pi:
