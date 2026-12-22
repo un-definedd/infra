@@ -1,0 +1,13 @@
+# Raspberry Pi 5, Debian 13. DNS for the whole house, plus monitoring.
+ssh_port: 2222
+# Turn off only after `ssh -o PasswordAuthentication=no pi` works from a laptop.
+ssh_password_authentication: true
+
+# Open-to-anyone rules that existed before this playbook.
+firewall_legacy_rules:
+  - { port: 2222, proto: tcp }
+  - { port: 53, proto: tcp }
+  - { port: 53, proto: udp }
+  - { port: 8019, proto: tcp }
+  - { port: 8020, proto: tcp }
+  - { port: 3000, proto: any }

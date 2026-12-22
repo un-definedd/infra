@@ -1,0 +1,3 @@
+pihole_backup_dir: /var/backups/pihole
+pihole_backup_keep_days: 30
+pihole_backup_time: "02:30"

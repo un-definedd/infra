@@ -2,17 +2,23 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
   scrape_timeout: 10s
-  external_labels:
-    monitor: 'Alertmanager'
 
 rule_files:
-  - 'alert.rules'
+  - alert.rules
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
 
 scrape_configs:
   - job_name: 'prometheus'
-    scrape_interval: 5s
     static_configs:
       - targets: ['localhost:9090']
+
+  - job_name: 'alertmanager'
+    static_configs:
+      - targets: ['alertmanager:9093']
 
   - job_name: 'speedtest'
     metrics_path: /metrics
@@ -23,7 +29,7 @@ scrape_configs:
 
   - job_name: 'ping'
     metrics_path: /probe
-    scrape_interval: 5s
+    scrape_interval: 30s
     params:
       module: [http_2xx]  # Look for a HTTP 200 response.
     file_sd_configs:
@@ -43,8 +49,22 @@ scrape_configs:
       - target_label: __address__
         replacement: ping:9115  # The blackbox exporter's real hostname:port.
 
+  # Asks Pi-hole a real question over the network, as a device would.
+  # The host is added to the container as "dockerhost" in docker-compose.yml.
+  - job_name: 'dns'
+    metrics_path: /probe
+    params:
+      module: [dns_lookup]
+    static_configs:
+      - targets: ['dockerhost:53']
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: instance
+        replacement: pihole
+      - target_label: __address__
+        replacement: ping:9115
+
   - job_name: 'node'
     static_configs:
-      - targets:
-        - "nodeexp:9100"
-
+      - targets: ['nodeexp:9100']

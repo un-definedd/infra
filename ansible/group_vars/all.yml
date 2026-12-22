@@ -1,0 +1,12 @@
+# Home network. Everything that is "LAN only" uses these.
+lan_cidr: 192.168.1.0/24
+# IPv6 clients are only ever on-link here (link-local and router ULAs).
+lan_cidr6:
+  - fe80::/10
+  - fd00::/8
+# Docker's default address pools, so containers may query the host's DNS.
+docker_cidr: 172.16.0.0/12
+
+# Where stacks managed by Ansible are deployed.
+stacks_dir: /opt/home-server
+textfile_dir: /var/lib/node_exporter/textfile

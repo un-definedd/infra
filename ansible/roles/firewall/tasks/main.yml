@@ -1,0 +1,50 @@
+- name: Allow the home network
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ item.1 }}"
+    to_port: "{{ item.0.port | string }}"
+    proto: "{{ item.0.proto }}"
+    comment: "{{ item.0.comment }}"
+  loop: "{{ firewall_rules | product([lan_cidr] + lan_cidr6) | list }}"
+  loop_control:
+    label: "{{ item.0.comment }} {{ item.0.port }}/{{ item.0.proto }} from {{ item.1 }}"
+
+- name: Allow containers on this host
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ docker_cidr }}"
+    to_port: "{{ item.port | string }}"
+    proto: "{{ item.proto }}"
+    comment: "{{ item.comment }} (containers)"
+  loop: "{{ firewall_rules | selectattr('docker', 'defined') | selectattr('docker') | list }}"
+  loop_control:
+    label: "{{ item.comment }} {{ item.port }}/{{ item.proto }}"
+
+- name: Remove older rules that allowed any source
+  community.general.ufw:
+    rule: allow
+    to_port: "{{ item.port | string }}"
+    proto: "{{ item.proto }}"
+    delete: true
+  loop: "{{ firewall_legacy_rules }}"
+
+# Docker publishes container ports ahead of ufw's rules, so ufw alone does not
+# protect them. DOCKER-USER is the chain Docker reserves for this.
+- name: Limit published container ports to the home network
+  ansible.builtin.blockinfile:
+    path: /etc/ufw/after.rules
+    marker: "# {mark} home-server DOCKER-USER"
+    block: |
+      *filter
+      :DOCKER-USER - [0:0]
+      -A DOCKER-USER -i {{ ansible_facts['default_ipv4']['interface'] }} -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
+      -A DOCKER-USER -i {{ ansible_facts['default_ipv4']['interface'] }} -s {{ lan_cidr }} -j RETURN
+      -A DOCKER-USER -i {{ ansible_facts['default_ipv4']['interface'] }} -j DROP
+      COMMIT
+  notify: Reload ufw
+
+- name: Turn the firewall on
+  community.general.ufw:
+    state: enabled
+    policy: deny
+    direction: incoming

@@ -1,0 +1,24 @@
+- name: Every machine
+  hosts: all
+  become: true
+  roles:
+    - { role: base, tags: base }
+    - { role: ssh, tags: ssh }
+    - { role: firewall, tags: firewall }
+
+- name: DNS machines
+  hosts: dns
+  become: true
+  # One at a time, so two DNS servers are never down together.
+  serial: 1
+  roles:
+    - { role: unbound, tags: unbound }
+    - { role: pihole, tags: pihole }
+    - { role: pihole_backup, tags: backup }
+
+- name: Monitoring machines
+  hosts: monitoring
+  become: true
+  roles:
+    - { role: docker, tags: docker }
+    - { role: monitoring, tags: monitoring }

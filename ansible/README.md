@@ -1,0 +1,60 @@
+# Ansible
+
+Sets up a Debian or Raspberry Pi OS machine from scratch, and keeps it that way.
+The only thing needed on your laptop is [uv](https://docs.astral.sh/uv/).
+
+```bash
+cp secrets.example.yml secrets.yml   # once, then fill it in
+./run site.yml --check --diff        # preview, changes nothing
+./run site.yml                       # apply
+./run patch.yml                      # back up, patch, reboot if needed, check DNS
+```
+
+Add `--limit <machine>` for one machine, `--tags <role>` for one role, and
+`-k` if you log in with a password instead of a key (needs `sshpass`).
+
+## What each role does
+
+| Role | Does |
+|---|---|
+| `base` | Daily security updates. Never reboots by itself; an alert says when to |
+| `ssh` | Port, no root login, password login on or off |
+| `firewall` | ufw, open to the home network only, published Docker ports included |
+| `docker` | Docker from Docker's own repository |
+| `unbound` | Recursive resolver on `127.0.0.1:5335` |
+| `pihole` | Install, settings, local names, blocklists |
+| `pihole_backup` | Verified daily backup in `/var/backups/pihole`, kept 30 days |
+| `monitoring` | The [`internet-monitoring`](../internet-monitoring) stack and the DNS check |
+
+Pi-hole itself is upgraded by hand: read the release notes, then
+`sudo pihole-backup && sudo pihole -up`.
+
+## Add a machine
+
+1. Install Debian or Raspberry Pi OS with SSH and a sudo user, and give it a
+   fixed address on the router.
+2. Add it to `inventory.yml` under the groups it needs. A machine in no group
+   still gets `base`, `ssh` and `firewall`.
+3. Create `host_vars/<name>.yml` only for what differs from the defaults, such
+   as `ssh_port`. Everything DNS machines share is in `group_vars/dns.yml`.
+4. If `ssh_port` is not 22, the first run has to connect on the old port:
+   `./run site.yml --limit <name> -e ansible_port=22`
+
+Settings a new DNS machine does not get from here: anything changed only in the
+Pi-hole web interface. Restore a backup for those:
+`sudo pihole-FTL --teleporter <archive.zip>`
+
+## Turn off SSH passwords
+
+Check that the key works, then set `ssh_password_authentication: false`:
+
+```bash
+ssh -o PasswordAuthentication=no pi true && echo key works
+```
+
+## Tailscale
+
+Not managed here. The firewall allows a subnet router elsewhere on the network,
+because its traffic arrives from a home address. If Tailscale is installed on a
+DNS machine itself, allow port 53 on `tailscale0` and set `dns.listeningMode` to
+`ALL`, since Pi-hole's `LOCAL` refuses addresses outside attached networks.

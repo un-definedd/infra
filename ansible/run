@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Runs a playbook with a pinned Ansible, so the only local requirement is uv.
+#   ./run site.yml                  apply everything
+#   ./run site.yml --check --diff   preview, change nothing
+#   ./run site.yml --tags pihole    one role
+#   ./run patch.yml                 back up, patch, reboot if needed, verify DNS
+set -euo pipefail
+cd "$(dirname "$0")"
+readonly CORE="ansible-core==2.22.1"
+if [[ ! -d .collections/ansible_collections/community/general ]]; then
+  uvx --from "$CORE" ansible-galaxy collection install -r requirements.yml -p .collections
+fi
+extra=()
+if [[ -f secrets.yml ]]; then extra+=(-e @secrets.yml); fi
+exec uvx --from "$CORE" ansible-playbook "${extra[@]}" "$@"

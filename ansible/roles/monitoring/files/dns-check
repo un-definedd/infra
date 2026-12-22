@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Writes DNS health metrics for node-exporter. Run every minute by dns-check.timer.
+set -euo pipefail
+readonly out="${1:?usage: dns-check <textfile directory>}"
+
+resolves() { # resolves <dig arguments...>: prints 1 if a name resolves, else 0
+  if [[ -n "$(dig "$@" example.com A +short +time=3 +tries=2 2>/dev/null | grep -E '^[0-9.]+$')" ]]; then echo 1; else echo 0; fi
+}
+
+tmp=$(mktemp "$out/.dns.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+{
+  echo '# HELP dns_check_success Whether the resolver answered a lookup.'
+  echo '# TYPE dns_check_success gauge'
+  if systemctl cat pihole-FTL.service >/dev/null 2>&1; then
+    echo "dns_check_success{resolver=\"pihole\"} $(resolves @127.0.0.1)"
+  fi
+  if systemctl cat unbound.service >/dev/null 2>&1; then
+    echo "dns_check_success{resolver=\"unbound\"} $(resolves @127.0.0.1 -p 5335)"
+  fi
+
+  # Pi-hole logs a line when it starts refusing a client, then one a minute.
+  echo '# HELP pihole_rate_limited_client Clients refused by the rate limit in the last 3 minutes.'
+  echo '# TYPE pihole_rate_limited_client gauge'
+  if [[ -r /var/log/pihole/FTL.log ]]; then
+    tail -n 5000 /var/log/pihole/FTL.log |
+      awk -v since="$(date -d '-3 min' '+%F %T')" '
+        ($1 " " $2) >= since && match($0, /[Rr]ate-limiting [0-9a-fA-F.:]+/) {
+          seen[substr($0, RSTART + 14, RLENGTH - 14)] = 1
+        }
+        END { for (c in seen) printf "pihole_rate_limited_client{client=\"%s\"} 1\n", c }'
+  fi
+
+  echo '# HELP node_reboot_required Whether installed updates need a reboot.'
+  echo '# TYPE node_reboot_required gauge'
+  if [[ -e /run/reboot-required ]]; then echo 'node_reboot_required 1'; else echo 'node_reboot_required 0'; fi
+
+  echo '# HELP dns_check_timestamp_seconds When this check last ran.'
+  echo '# TYPE dns_check_timestamp_seconds gauge'
+  echo "dns_check_timestamp_seconds $(date +%s)"
+} >"$tmp"
+chmod 0644 "$tmp"
+mv "$tmp" "$out/dns.prom"

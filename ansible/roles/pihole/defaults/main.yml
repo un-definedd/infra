@@ -1,0 +1,35 @@
+pihole_hosts: []
+pihole_internal_domain: keshav11.dev
+pihole_internal_target: internal.keshav11.dev
+pihole_internal_names: []
+# Set in secrets.yml to manage the admin password; empty leaves it alone.
+pihole_password: ""
+
+# Every setting that differs from Pi-hole's defaults. Anything not listed is
+# left as it is on the machine.
+pihole_settings:
+  dns.upstreams: ["127.0.0.1#5335"]
+  dns.interface: "{{ ansible_facts['default_ipv4']['interface'] }}"
+  # Answer directly attached networks only. A Tailscale client would need ALL.
+  dns.listeningMode: LOCAL
+  dns.hosts: "{{ pihole_hosts }}"
+  dns.cnameRecords: >-
+    {{ pihole_internal_names
+       | map('regex_replace', '$', '.' ~ pihole_internal_domain ~ ',' ~ pihole_internal_target)
+       | list }}
+  dns.rateLimit.count: 1000
+  dns.rateLimit.interval: 60
+  ntp.ipv4.active: false
+  ntp.ipv6.active: false
+  ntp.sync.active: false
+  database.maxDBdays: 7
+  database.network.expire: 10
+  webserver.port: "8019,8020s,[::]:8019o,[::]:8020os"
+  webserver.interface.theme: default-darker
+
+pihole_adlists:
+  - { url: "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts", enabled: true }
+  - { url: "https://hosts.anudeep.me/mirror/adservers.txt", enabled: true }
+  - { url: "https://hosts.anudeep.me/mirror/facebook.txt", enabled: false }
+pihole_regex_deny:
+  - (\.|^)actcorp\.in$

@@ -1,0 +1,27 @@
+# sshd keeps the first value it reads, and Raspberry Pi OS ships
+# 50-cloud-init.conf with "PasswordAuthentication yes". The 10- prefix wins.
+- name: Remove Port from the main sshd config, it is set in the drop-in
+  ansible.builtin.replace:
+    path: /etc/ssh/sshd_config
+    regexp: '^(Port\s+\d+)'
+    replace: '#\1'
+  notify: Reload ssh
+
+- name: Harden sshd
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/10-home-server.conf
+    mode: "0644"
+    content: |
+      # Managed by Ansible (home-server/ansible/roles/ssh)
+      Port {{ ssh_port }}
+      PermitRootLogin no
+      PubkeyAuthentication yes
+      PasswordAuthentication {{ ssh_password_authentication | ternary('yes', 'no') }}
+      KbdInteractiveAuthentication no
+      PermitEmptyPasswords no
+      X11Forwarding no
+  notify: Reload ssh
+
+- name: Check the resulting sshd config
+  ansible.builtin.command: sshd -t
+  changed_when: false

@@ -1,0 +1,68 @@
+- name: Install Unbound
+  ansible.builtin.apt:
+    name: unbound
+
+# The first start creates /var/lib/unbound/root.key, which the config needs.
+- name: Start Unbound
+  ansible.builtin.systemd_service:
+    name: unbound
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+- name: Create the log directory
+  ansible.builtin.file:
+    path: /var/log/unbound
+    state: directory
+    mode: "0755"
+
+- name: Create the log file
+  ansible.builtin.file:
+    path: /var/log/unbound/unbound.log
+    state: touch
+    owner: unbound
+    mode: "0644"
+    access_time: preserve
+    modification_time: preserve
+
+- name: Look for AppArmor local rules
+  ansible.builtin.stat:
+    path: /etc/apparmor.d/local
+  register: apparmor_local
+
+- name: Let Unbound write its log under AppArmor
+  ansible.builtin.lineinfile:
+    path: /etc/apparmor.d/local/usr.sbin.unbound
+    line: /var/log/unbound/unbound.log rw,
+    create: true
+    mode: "0644"
+  when: apparmor_local.stat.exists
+  notify: Reload the Unbound AppArmor profile
+
+- name: Rotate the log
+  ansible.builtin.copy:
+    dest: /etc/logrotate.d/unbound-local
+    mode: "0644"
+    content: |
+      /var/log/unbound/unbound.log {
+          weekly
+          rotate 4
+          compress
+          missingok
+          notifempty
+          copytruncate
+      }
+
+- name: Configure Unbound as Pi-hole's upstream
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../unbound/pi-hole.conf"
+    dest: /etc/unbound/unbound.conf.d/pi-hole.conf
+    mode: "0644"
+  notify: Restart Unbound
+
+- name: Check the Unbound config
+  ansible.builtin.command: unbound-checkconf
+  changed_when: false
+
+- name: Apply Unbound changes now
+  ansible.builtin.meta: flush_handlers

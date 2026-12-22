@@ -3,7 +3,8 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 usage() {
-  echo "Usage: $0 <server|pi> <update|restart>"
+  echo "Usage: $0 server <update|restart>"
+  echo "The Pi is managed by Ansible: see ansible/README.md"
   exit 1
 }
 
@@ -13,7 +14,7 @@ host="$1"
 action="$2"
 
 case "$host" in
-  server|pi) ;;
+  server) ;;
   *) echo "Invalid host: $host"; usage ;;
 esac
 
@@ -48,10 +49,6 @@ readonly server=(
   syncthing
   uptime-kuma
   vaultvarden
-)
-
-readonly pi=(
-  internet-monitoring
 )
 
 declare -n services="$host"

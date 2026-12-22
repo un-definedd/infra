@@ -1,0 +1,5 @@
+ssh_port: 22
+# port, proto, comment; docker: true also admits containers on this host.
+firewall_rules:
+  - { port: "{{ ssh_port }}", proto: tcp, comment: ssh }
+firewall_legacy_rules: []

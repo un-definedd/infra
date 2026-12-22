@@ -1,0 +1,32 @@
+# Managed by Ansible.
+route:
+{% if telegram_bot_token and telegram_chat_id %}
+  receiver: telegram
+{% else %}
+  receiver: nobody
+{% endif %}
+  group_by: [alertname]
+  group_wait: 20s
+  group_interval: 5m
+  repeat_interval: 12h
+
+# With DNS down these follow from it, so only the cause is sent.
+inhibit_rules:
+  - source_matchers: ['alertname=~"DnsDown|UnboundDown"']
+    target_matchers: ['alertname=~"InternetDown|DnsSlow"']
+
+receivers:
+  - name: nobody
+{% if telegram_bot_token and telegram_chat_id %}
+  - name: telegram
+    telegram_configs:
+      - bot_token_file: /etc/alertmanager/telegram_token
+        chat_id: {{ telegram_chat_id }}
+        parse_mode: ""
+        send_resolved: true
+        message: |-
+          {% raw %}{{ if eq .Status "firing" }}🔴{{ else }}✅ Resolved:{{ end }} {{ range .Alerts }}{{ .Annotations.summary }}
+          {{ .Annotations.description }}
+          {{ end }}{% endraw %}
+
+{% endif %}
