@@ -4,7 +4,7 @@ Sets up a Debian or Raspberry Pi OS machine from scratch, and keeps it that way.
 The only thing needed on your laptop is [uv](https://docs.astral.sh/uv/).
 
 ```bash
-cp secrets.example.yml secrets.yml   # once, then fill it in
+./run set-key                        # once per machine you deploy from
 ./run site.yml --check --diff        # preview, changes nothing
 ./run site.yml                       # apply
 ./run patch.yml                      # back up, patch, reboot if needed, check DNS
@@ -14,6 +14,23 @@ Add `--limit <machine>` for one machine or `--tags <role>` for one role.
 
 If your SSH key has a passphrase, unlock it once first: `ssh-add`. A new machine
 that still uses passwords needs `-k` on the first run, and `sshpass` installed.
+
+## Secrets
+
+Every password and token is in `secrets.yml`, encrypted with Ansible Vault, so
+it is committed like any other file. Ansible writes the `.env` files from it.
+The only thing to keep is the key, in Bitwarden.
+
+```bash
+./run set-key        # paste the key from Bitwarden; asked once per machine
+./run edit-secrets   # change a secret, then ./run site.yml and commit
+```
+
+- The key is a generated password of 64 letters and numbers. It is saved in
+  `~/.config/home-server/secrets-key`, readable only by you.
+- Git refuses to commit `secrets.yml` unencrypted. `./run` turns that check on.
+- This repository is public and keeps old versions. If the key ever leaks,
+  changing the key is not enough: change every secret in the file too.
 
 ## What each role does
 

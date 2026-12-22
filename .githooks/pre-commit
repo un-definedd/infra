@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# This repository is public: never let an unencrypted secrets.yml in.
+set -euo pipefail
+file=ansible/secrets.yml
+if git cat-file -e ":$file" 2>/dev/null &&
+  [[ "$(git show ":$file" | head -c 14)" != "\$ANSIBLE_VAULT" ]]; then
+  echo "Refusing to commit: $file is not encrypted." >&2
+  echo "Run ansible/run set-key, then git add it again." >&2
+  exit 1
+fi
