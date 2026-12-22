@@ -29,6 +29,13 @@
   roles:
     - { role: tailscale, tags: tailscale }
 
+- name: Pi apps
+  hosts: pi_apps
+  become: true
+  roles:
+    - { role: docker, tags: docker }
+    - { role: pi_apps, tags: pi_apps }
+
 - name: Proxy machines
   hosts: proxy
   become: true

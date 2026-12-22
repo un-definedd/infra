@@ -44,8 +44,9 @@ The only thing to keep is the key, in Bitwarden.
 | `pihole` | Install, settings, local names, blocklists |
 | `pihole_backup` | Verified daily backup in `/var/backups/pihole`, kept 30 days |
 | `tailscale` | Reach the home network from anywhere |
+| `pi_apps` | Lightweight always-on apps on the Pi (`uptime-kuma`, `homepage`) |
 | `caddy` | HTTPS addresses for this machine's own pages |
-| `monitoring` | The [`internet-monitoring`](../internet-monitoring) stack and the DNS check |
+| `monitoring` | The [`stacks/pi/monitoring`](../stacks/pi/monitoring) stack and the DNS/Unbound/Tailscale check |
 
 Pi-hole itself is upgraded by hand: read the release notes, then
 `sudo pihole-backup && sudo pihole -up`.
@@ -97,4 +98,4 @@ and turn off key expiry for that machine.
 
 Machines in `proxy` run a small Caddy for their own pages, listed as
 `caddy_sites` in `host_vars`. Each name also needs a line in `pihole_hosts`
-(`group_vars/dns.yml`). The server keeps its own Caddy, in [`caddy/`](../caddy).
+(`group_vars/dns.yml`). The server keeps its own Caddy, in [`stacks/server/caddy/`](../stacks/server/caddy).

@@ -1,0 +1,70 @@
+# Deploys lightweight always-on apps (Uptime Kuma, Homepage) on the Pi.
+- name: Create app directories
+  ansible.builtin.file:
+    path: "{{ stacks_dir }}/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - uptime-kuma
+    - uptime-kuma/data
+    - homepage
+    - homepage/config
+
+- name: Copy Uptime Kuma compose file
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../stacks/pi/uptime-kuma/docker-compose.yml"
+    dest: "{{ stacks_dir }}/uptime-kuma/docker-compose.yml"
+    mode: "0644"
+
+- name: Copy Homepage compose file
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../stacks/pi/homepage/docker-compose.yml"
+    dest: "{{ stacks_dir }}/homepage/docker-compose.yml"
+    mode: "0644"
+
+- name: Copy Homepage config
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../stacks/pi/homepage/config/"
+    dest: "{{ stacks_dir }}/homepage/config/"
+    owner: "1000"
+    group: "1000"
+    mode: preserve
+
+- name: Ensure Homepage config directory is writable by container user
+  ansible.builtin.file:
+    path: "{{ stacks_dir }}/homepage/config"
+    owner: "1000"
+    group: "1000"
+    state: directory
+    mode: "0755"
+
+- name: Start Pi apps
+  ansible.builtin.command:
+    cmd: docker compose up -d --remove-orphans
+    chdir: "{{ stacks_dir }}/{{ item }}"
+  loop: [uptime-kuma, homepage]
+  register: pi_apps_up
+  changed_when: "'Started' in pi_apps_up.stderr or 'Recreated' in pi_apps_up.stderr"
+  when: not ansible_check_mode
+
+- name: Wait for Uptime Kuma
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3001/
+    status_code: [200, 301, 302]
+  register: kuma_ready
+  retries: 30
+  delay: 3
+  until: kuma_ready.status in [200, 301, 302]
+  when: not ansible_check_mode
+
+- name: Wait for Homepage
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3002/
+    headers:
+      Host: home.keshav11.dev
+    status_code: [200]
+  register: homepage_ready
+  retries: 30
+  delay: 3
+  until: homepage_ready.status == 200
+  when: not ansible_check_mode

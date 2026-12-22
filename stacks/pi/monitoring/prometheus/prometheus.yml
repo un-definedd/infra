@@ -68,3 +68,49 @@ scrape_configs:
   - job_name: 'node'
     static_configs:
       - targets: ['nodeexp:9100']
+
+  # LAN reachability checks (router, NVR, home server).
+  - job_name: 'lan'
+    metrics_path: /probe
+    scrape_interval: 15s
+    params:
+      module: [icmp]
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/lanhosts.yaml
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: (.*);(.*)
+        target_label: instance
+        replacement: $1
+      - source_labels: [__address__]
+        regex: (.*);(.*)
+        target_label: humanname
+        replacement: $2
+      - source_labels: [instance]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: ping:9115
+
+  # HTTPS availability and TLS certificate expiry checks for Pi Caddy sites.
+  - job_name: 'https_local'
+    metrics_path: /probe
+    scrape_interval: 30s
+    params:
+      module: [http_2xx]
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/https_local.yaml
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: (.*);(.*)
+        target_label: instance
+        replacement: $1
+      - source_labels: [__address__]
+        regex: (.*);(.*)
+        target_label: humanname
+        replacement: $2
+      - source_labels: [instance]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: ping:9115

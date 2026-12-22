@@ -1,0 +1,103 @@
+- Pi (Always On):
+  - Pi-hole:
+      icon: pi-hole.png
+      href: https://pihole.{{HOMEPAGE_VAR_DOMAIN}}/admin/
+      siteMonitor: https://pihole.{{HOMEPAGE_VAR_DOMAIN}}/admin/
+      description: DNS & Ad Blocker
+
+  - Grafana:
+      icon: grafana.png
+      href: https://grafana.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://grafana.{{HOMEPAGE_VAR_DOMAIN}}/api/health
+      description: DNS, Network & Pi Monitoring
+
+  - Uptime Kuma:
+      icon: uptime-kuma.png
+      href: https://uptime.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://uptime.{{HOMEPAGE_VAR_DOMAIN}}
+      description: Service Uptime Monitoring
+
+- Home Server:
+  - Immich:
+      icon: immich.png
+      href: https://photos.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://photos.{{HOMEPAGE_VAR_DOMAIN}}
+      description: Photo Library
+
+  - Jellyfin:
+      icon: jellyfin.png
+      href: https://jellyfin.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://jellyfin.{{HOMEPAGE_VAR_DOMAIN}}
+      description: Media Server
+
+  - Emby:
+      icon: emby.png
+      href: https://emby.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://emby.{{HOMEPAGE_VAR_DOMAIN}}
+      description: Media Server
+
+  - Paperless-ngx:
+      icon: paperless-ngx.png
+      href: https://ngx.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://ngx.{{HOMEPAGE_VAR_DOMAIN}}
+      description: Document Management
+
+  - qBittorrent:
+      icon: qbittorrent.png
+      href: https://torrent.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://torrent.{{HOMEPAGE_VAR_DOMAIN}}
+      description: Downloads
+
+  - Syncthing:
+      icon: syncthing.png
+      href: https://sync.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://sync.{{HOMEPAGE_VAR_DOMAIN}}
+      description: File Sync
+
+  - Vaultwarden:
+      icon: bitwarden.png
+      href: https://vault.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://vault.{{HOMEPAGE_VAR_DOMAIN}}
+      description: Self-Hosted Password Vault
+
+  - Portainer:
+      icon: portainer.png
+      href: https://portainer.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://portainer.{{HOMEPAGE_VAR_DOMAIN}}
+      description: Docker Manager
+
+  - Stirling PDF:
+      icon: stirling-pdf.png
+      href: https://pdf.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://pdf.{{HOMEPAGE_VAR_DOMAIN}}
+      description: PDF Tools
+
+  - Copyparty:
+      icon: sh-copyparty.webp
+      href: https://copyparty.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://copyparty.{{HOMEPAGE_VAR_DOMAIN}}
+      description: File Server
+
+  - Beszel:
+      icon: beszel.png
+      href: https://metrics.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://metrics.{{HOMEPAGE_VAR_DOMAIN}}
+      description: Hardware Monitoring
+
+  - Dozzle:
+      icon: dozzle.png
+      href: https://dozzle.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://dozzle.{{HOMEPAGE_VAR_DOMAIN}}
+      description: Docker Logs
+
+  - Glances:
+      icon: glances.png
+      href: https://glances.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://glances.{{HOMEPAGE_VAR_DOMAIN}}
+      description: System Monitor
+
+  - CloudCmd:
+      icon: cloudcmd.png
+      href: https://cloudcmd.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://cloudcmd.{{HOMEPAGE_VAR_DOMAIN}}
+      description: File Browser

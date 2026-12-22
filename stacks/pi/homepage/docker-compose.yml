@@ -1,0 +1,22 @@
+# Deployed by ansible/roles/pi_apps on the Raspberry Pi (127.0.0.1:3002).
+# Reached externally via Caddy at https://home.keshav11.dev.
+services:
+  homepage:
+    image: ghcr.io/gethomepage/homepage:v2.10.0
+    container_name: homepage
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3002:3000"
+    volumes:
+      - ./config:/app/config
+    environment:
+      HOMEPAGE_VAR_DOMAIN: keshav11.dev
+      HOMEPAGE_ALLOWED_HOSTS: home.keshav11.dev,127.0.0.1:3002
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Asia/Kolkata
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

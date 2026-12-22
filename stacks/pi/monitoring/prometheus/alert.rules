@@ -97,3 +97,43 @@ groups:
     annotations:
       summary: "Updates are waiting for a reboot"
       description: "When a short DNS outage is fine, run: ansible/run patch.yml"
+
+  - alert: TailscaleDown
+    expr: tailscale_running == 0
+    for: 5m
+    labels: {severity: warning}
+    annotations:
+      summary: "Tailscale is disconnected on the Pi"
+      description: "Remote access to the home network is down. Check: tailscale status"
+
+  - alert: RouterDown
+    expr: probe_success{job="lan", instance="192.168.1.1"} == 0
+    for: 2m
+    labels: {severity: critical}
+    annotations:
+      summary: "Home router (192.168.1.1) is not responding to ping"
+      description: "The Pi cannot reach the LAN gateway."
+
+  - alert: LocalHttpsDown
+    expr: probe_success{job="https_local"} == 0
+    for: 3m
+    labels: {severity: warning}
+    annotations:
+      summary: "{{ $labels.humanname }} HTTPS check failed"
+      description: "{{ $labels.instance }} has been unreachable over HTTPS for 3 minutes."
+
+  - alert: TlsCertExpiringSoon
+    expr: (probe_ssl_earliest_cert_expiry{job="https_local"} - time()) < 14 * 86400
+    for: 1h
+    labels: {severity: warning}
+    annotations:
+      summary: "TLS certificate for {{ $labels.humanname }} expires in under 14 days"
+      description: "Caddy Let's Encrypt renewal may be failing. Check: docker logs caddy"
+
+  - alert: GravityStale
+    expr: (time() - pihole_gravity_last_updated_seconds) > 14 * 86400
+    for: 6h
+    labels: {severity: info}
+    annotations:
+      summary: "Pi-hole blocklists haven't updated in over 14 days"
+      description: "Run: sudo pihole -g"

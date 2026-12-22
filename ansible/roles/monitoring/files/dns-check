@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Writes DNS health metrics for node-exporter. Run every minute by dns-check.timer.
+# Writes DNS, Pi-hole, Unbound, and Tailscale metrics for node-exporter.
+# Run every minute by dns-check.timer.
 set -euo pipefail
 readonly out="${1:?usage: dns-check <textfile directory>}"
 
@@ -29,6 +30,140 @@ trap 'rm -f "$tmp"' EXIT
           seen[substr($0, RSTART + 14, RLENGTH - 14)] = 1
         }
         END { for (c in seen) printf "pihole_rate_limited_client{client=\"%s\"} 1\n", c }'
+  fi
+
+  # Tailscale connection status.
+  if command -v tailscale >/dev/null 2>&1; then
+    ts_up=0
+    if tailscale status --json 2>/dev/null | grep -q '"BackendState": *"Running"'; then
+      ts_up=1
+    fi
+    echo '# HELP tailscale_running Whether Tailscale BackendState is Running.'
+    echo '# TYPE tailscale_running gauge'
+    echo "tailscale_running $ts_up"
+  fi
+
+  # Pi-hole v6 traffic, blocking, client, and gravity stats (read-only SQLite).
+  if [[ -r /etc/pihole/pihole-FTL.db ]] && command -v python3 >/dev/null 2>&1; then
+    python3 - <<'PY' || true
+import os, re, sqlite3, time
+
+def esc(val):
+    return re.sub(r'[^a-zA-Z0-9_.:-]', '_', str(val))
+
+now = int(time.time())
+try:
+    con = sqlite3.connect("file:/etc/pihole/pihole-FTL.db?mode=ro", uri=True, timeout=3)
+    cur = con.cursor()
+    blocked_set = {1, 4, 5, 6, 7, 8, 9, 10, 11, 15, 16}
+    forwarded_set = {2, 12, 13, 14}
+
+    def bucket(status):
+        if status in blocked_set:
+            return "blocked"
+        if status == 3:
+            return "cached"
+        if status in forwarded_set:
+            return "forwarded"
+        return "other"
+
+    for label, window in (("5m", 300), ("24h", 86400)):
+        counts = {"blocked": 0, "cached": 0, "forwarded": 0, "other": 0}
+        for st, cnt in cur.execute(
+            "SELECT status, COUNT(*) FROM queries WHERE timestamp >= ? GROUP BY status",
+            (now - window,),
+        ):
+            counts[bucket(st)] += cnt
+        print(f"# HELP pihole_queries_{label} Pi-hole DNS queries in the last {label} by disposition.")
+        print(f"# TYPE pihole_queries_{label} gauge")
+        for k, v in counts.items():
+            print(f'pihole_queries_{label}{{disposition="{k}"}} {v}')
+
+    reply_names = {1: "NODATA", 2: "NXDOMAIN", 3: "CNAME", 4: "IP", 7: "SERVFAIL", 8: "REFUSED"}
+    replies = {"NODATA": 0, "NXDOMAIN": 0, "CNAME": 0, "IP": 0, "SERVFAIL": 0, "REFUSED": 0, "OTHER": 0}
+    for rt, cnt in cur.execute(
+        "SELECT reply_type, COUNT(*) FROM queries WHERE timestamp >= ? GROUP BY reply_type",
+        (now - 300,),
+    ):
+        replies[reply_names.get(rt, "OTHER")] += cnt
+    print("# HELP pihole_reply_5m Pi-hole DNS reply types in the last 5 minutes.")
+    print("# TYPE pihole_reply_5m gauge")
+    for k, v in replies.items():
+        print(f'pihole_reply_5m{{type="{k}"}} {v}')
+
+    c15 = cur.execute("SELECT COUNT(DISTINCT client) FROM queries WHERE timestamp >= ?", (now - 900,)).fetchone()[0]
+    c24 = cur.execute("SELECT COUNT(DISTINCT client) FROM queries WHERE timestamp >= ?", (now - 86400,)).fetchone()[0]
+    print("# HELP pihole_unique_clients_15m Unique DNS clients seen in the last 15 minutes.")
+    print("# TYPE pihole_unique_clients_15m gauge")
+    print(f"pihole_unique_clients_15m {c15}")
+    print("# HELP pihole_unique_clients_24h Unique DNS clients seen in the last 24 hours.")
+    print("# TYPE pihole_unique_clients_24h gauge")
+    print(f"pihole_unique_clients_24h {c24}")
+
+    print("# HELP pihole_top_client_queries_5m Top 5 DNS clients by query count in the last 5 minutes.")
+    print("# TYPE pihole_top_client_queries_5m gauge")
+    for client, cnt in cur.execute(
+        "SELECT client, COUNT(*) AS c FROM queries WHERE timestamp >= ? GROUP BY client ORDER BY c DESC LIMIT 5",
+        (now - 300,),
+    ):
+        print(f'pihole_top_client_queries_5m{{client="{esc(client)}"}} {cnt}')
+    con.close()
+except Exception:
+    pass
+
+if os.path.exists("/etc/pihole/gravity.db"):
+    try:
+        gcon = sqlite3.connect("file:/etc/pihole/gravity.db?mode=ro", uri=True, timeout=3)
+        gcur = gcon.cursor()
+        domains = gcur.execute("SELECT COUNT(*) FROM gravity").fetchone()[0]
+        updated = gcur.execute("SELECT value FROM info WHERE property = 'updated'").fetchone()
+        print("# HELP pihole_gravity_domains Number of domains in Pi-hole gravity blocklist.")
+        print("# TYPE pihole_gravity_domains gauge")
+        print(f"pihole_gravity_domains {domains}")
+        if updated and updated[0]:
+            print("# HELP pihole_gravity_last_updated_seconds Unix timestamp of last gravity update.")
+            print("# TYPE pihole_gravity_last_updated_seconds gauge")
+            print(f"pihole_gravity_last_updated_seconds {int(updated[0])}")
+        gcon.close()
+    except Exception:
+        pass
+PY
+  fi
+
+  # Unbound cache and recursion statistics via local Unix socket.
+  if command -v unbound-control >/dev/null 2>&1; then
+    if stats="$(unbound-control stats_noreset 2>/dev/null)"; then
+      awk -F= '
+        $1 == "total.num.queries"          { q = $2 }
+        $1 == "total.num.cachehits"        { hits = $2 }
+        $1 == "total.num.cachemiss"        { miss = $2 }
+        $1 == "total.recursion.time.avg"   { rec_avg = $2 }
+        $1 == "num.answer.rcode.NOERROR"   { rc["NOERROR"] = $2 }
+        $1 == "num.answer.rcode.NXDOMAIN"  { rc["NXDOMAIN"] = $2 }
+        $1 == "num.answer.rcode.SERVFAIL"  { rc["SERVFAIL"] = $2 }
+        $1 == "num.answer.rcode.REFUSED"   { rc["REFUSED"] = $2 }
+        END {
+          if (q != "") {
+            print "# HELP unbound_queries_total Total DNS queries handled by Unbound."
+            print "# TYPE unbound_queries_total counter"
+            print "unbound_queries_total " q
+            print "# HELP unbound_cache_hits_total Total Unbound cache hits."
+            print "# TYPE unbound_cache_hits_total counter"
+            print "unbound_cache_hits_total " (hits == "" ? 0 : hits)
+            print "# HELP unbound_cache_miss_total Total Unbound cache misses."
+            print "# TYPE unbound_cache_miss_total counter"
+            print "unbound_cache_miss_total " (miss == "" ? 0 : miss)
+            if (rec_avg != "") {
+              print "# HELP unbound_recursion_time_avg_seconds Average Unbound recursion time in seconds."
+              print "# TYPE unbound_recursion_time_avg_seconds gauge"
+              print "unbound_recursion_time_avg_seconds " rec_avg
+            }
+            print "# HELP unbound_rcode_total Unbound answers by RCODE."
+            print "# TYPE unbound_rcode_total counter"
+            for (k in rc) printf "unbound_rcode_total{rcode=\"%s\"} %s\n", k, rc[k]
+          }
+        }' <<<"$stats"
+    fi
   fi
 
   echo '# HELP node_reboot_required Whether installed updates need a reboot.'

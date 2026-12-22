@@ -29,10 +29,8 @@
 		reverse_proxy jellyfin:8096
 	}
 
-	@home host home.keshav11.dev
-	handle @home {
-		reverse_proxy homepage:3000
-	}
+	# home.keshav11.dev, uptime.keshav11.dev, pihole.keshav11.dev, grafana.keshav11.dev,
+	# and net.keshav11.dev are served by Caddy on the Pi (ansible/roles/caddy).
 
 	@dozzle host dozzle.keshav11.dev
 	handle @dozzle {
@@ -56,11 +54,6 @@
 				tls_insecure_skip_verify
 			}
 		}
-	}
-
-	@uptime host uptime.keshav11.dev
-	handle @uptime {
-		reverse_proxy uptime-kuma:3001
 	}
 
 	@pdf host pdf.keshav11.dev

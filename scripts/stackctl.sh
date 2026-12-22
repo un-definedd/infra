@@ -2,6 +2,9 @@
 set -Eeuo pipefail
 IFS=$'\n\t'
 
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SERVER_STACKS="$REPO_ROOT/stacks/server"
+
 usage() {
   echo "Usage: $0 server <update|restart>"
   echo "The Pi is managed by Ansible: see ansible/README.md"
@@ -28,6 +31,7 @@ command -v docker >/dev/null 2>&1 || {
   exit 1
 }
 
+# homepage and uptime-kuma moved to stacks/pi/ and are managed by Ansible.
 readonly server=(
   authentik
   beszel
@@ -37,41 +41,37 @@ readonly server=(
   dozzle
   emby
   glances
-  homepage
   immich
   jellyfin
   joplin
   paperless-ngx
   portainer
   qbittorrent
-  secrets
   stirling_pdf
   syncthing
-  uptime-kuma
   vaultvarden
 )
-
-declare -n services="$host"
 
 echo "Host: $host"
 echo "Action: $action"
 echo
 
-for service in "${services[@]}"; do
+for service in "${server[@]}"; do
+  dir="$SERVER_STACKS/$service"
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   echo "Processing: $service"
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
-  if [[ ! -d "$service" ]]; then
-    echo "Directory not found: $service — skipping"
+  if [[ ! -d "$dir" ]]; then
+    echo "Directory not found: $dir — skipping"
     continue
   fi
 
   (
-    cd "$service"
+    cd "$dir"
 
     if [[ ! -f docker-compose.yml && ! -f compose.yml ]]; then
-      echo "No compose file found in $service — skipping"
+      echo "No compose file found in $dir — skipping"
       exit 0
     fi
 
@@ -85,14 +85,10 @@ for service in "${services[@]}"; do
         ;;
     esac
   )
-
 done
 
 echo
 echo "Running Docker cleanup..."
-
 docker image prune -f >/dev/null
-
 docker container prune -f >/dev/null
-
 echo "Done."

@@ -55,9 +55,22 @@
 
 - name: Configure Unbound as Pi-hole's upstream
   ansible.builtin.copy:
-    src: "{{ playbook_dir }}/../unbound/pi-hole.conf"
+    src: "{{ playbook_dir }}/../stacks/pi/unbound/pi-hole.conf"
     dest: /etc/unbound/unbound.conf.d/pi-hole.conf
     mode: "0644"
+  notify: Restart Unbound
+
+- name: Enable local Unix socket for unbound-control stats
+  ansible.builtin.copy:
+    dest: /etc/unbound/unbound.conf.d/zz-remote-control.conf
+    mode: "0644"
+    content: |
+      # Managed by Ansible (home-server/ansible/roles/unbound).
+      # Local Unix socket only, used by dns-check for cache/latency metrics.
+      remote-control:
+          control-enable: yes
+          control-use-cert: no
+          control-interface: /run/unbound.ctl
   notify: Restart Unbound
 
 - name: Check the Unbound config

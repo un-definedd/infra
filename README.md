@@ -1,18 +1,29 @@
 # home-server
 
-Everything that runs at home.
+Everything that runs at home, organized by machine.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| [`ansible/`](ansible/README.md) | Playbooks, roles, inventory, and encrypted secrets for the Pi |
+| [`stacks/pi/`](stacks/pi) | Always-on Pi services: `monitoring`, `unbound`, `uptime-kuma`, `homepage` |
+| [`stacks/server/`](stacks/server) | Home server Docker stacks (Immich, Jellyfin, Emby, Paperless, Caddy, etc.) |
+| [`scripts/`](scripts) | Helper scripts (`stackctl.sh` for the home server) |
+| [`legacy/`](legacy) | Retired configs kept for reference (`nginx`, replaced by Caddy) |
+
+## Machines
 
 | Machine | Runs | Managed by |
 |---|---|---|
-| `pi` (192.168.1.200) | Pi-hole, Unbound, Prometheus, Grafana, Alertmanager, Tailscale, Caddy for its own pages | [`ansible/`](ansible/README.md) |
-| `server` (192.168.1.100) | The Docker stacks in this repository | `stackctl.sh server update`, by hand for now |
+| `pi` (`192.168.1.200`) | Pi-hole, Unbound, Prometheus, Grafana (`grafana.keshav11.dev`), Alertmanager (Telegram), Uptime Kuma (`uptime.keshav11.dev`), Homepage (`home.keshav11.dev`), Tailscale, Caddy | [`ansible/`](ansible/README.md) |
+| `server` (`192.168.1.100`) | Media, photos, documents, and heavier stacks in `stacks/server/` | `scripts/stackctl.sh server update` (until moved to Ansible) |
 
-Devices get their DNS server from the ISP router's DHCP, which hands out
-`192.168.1.200`. The router's firmware hides that field, and an ISP update may
-reset it to `192.168.1.1`. If Pi-hole then shows almost all queries coming from
+Devices get their DNS server from the ISP router's DHCP (`192.168.1.200`). The
+router's firmware hides that field, and an ISP update may reset it to
+`192.168.1.1`. If Pi-hole then shows almost all queries coming from
 `192.168.1.1`, that is why.
 
-This repository is public. The Pi's secrets are in `ansible/secrets.yml`,
-encrypted, with the key in Bitwarden: see [ansible/README.md](ansible/README.md#secrets).
-The server's stacks still use git-ignored `.env` files, each with an
-`.example` next to it, until they move to Ansible.
+This repository is public. The Pi's secrets live in `ansible/secrets.yml`,
+encrypted with Ansible Vault (key stored in Bitwarden): see
+[ansible/README.md](ansible/README.md#secrets).

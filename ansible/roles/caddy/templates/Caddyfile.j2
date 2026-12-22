@@ -8,11 +8,15 @@
 
 	@{{ site.name }} host {{ site.name }}.{{ caddy_domain }}
 	handle @{{ site.name }} {
+{% if site.redirect_to is defined %}
+		redir {{ site.redirect_to }}{uri} permanent
+{% else %}
 		encode zstd gzip
 {% if site.home is defined %}
 		redir / {{ site.home }}
 {% endif %}
 		reverse_proxy {{ site.upstream }}
+{% endif %}
 	}
 {% endfor %}
 

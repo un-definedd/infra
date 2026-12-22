@@ -5,7 +5,10 @@ ssh_password_authentication: false
 
 caddy_sites:
   - { name: pihole, upstream: "127.0.0.1:8019", home: /admin/ }
-  - { name: net, upstream: "127.0.0.1:3000" }
+  - { name: grafana, upstream: "127.0.0.1:3000" }
+  - { name: net, redirect_to: "https://grafana.keshav11.dev" }
+  - { name: uptime, upstream: "127.0.0.1:3001" }
+  - { name: home, upstream: "127.0.0.1:3002" }
 
 # Open-to-anyone rules that existed before this playbook.
 firewall_legacy_rules:

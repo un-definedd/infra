@@ -16,7 +16,7 @@
     to_port: "{{ item.port | string }}"
     proto: "{{ item.proto }}"
     comment: "{{ item.comment }} (containers)"
-  loop: "{{ firewall_rules | selectattr('docker', 'defined') | selectattr('docker') | list }}"
+  loop: "{{ (firewall_rules + firewall_rules_proxy) | selectattr('docker', 'defined') | selectattr('docker') | list }}"
   loop_control:
     label: "{{ item.comment }} {{ item.port }}/{{ item.proto }}"
 

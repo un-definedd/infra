@@ -16,6 +16,10 @@ all:
     remote_access:
       hosts:
         pi:
+    # Machines that run lightweight always-on apps (Uptime Kuma, Homepage).
+    pi_apps:
+      hosts:
+        pi:
     # Machines that run Caddy for their own web pages.
     proxy:
       hosts:

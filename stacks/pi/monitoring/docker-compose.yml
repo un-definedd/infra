@@ -61,6 +61,8 @@ services:
   ping:
     image: prom/blackbox-exporter:v0.30.0
     restart: unless-stopped
+    cap_add:
+      - NET_RAW
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - ./blackbox/config:/config:ro

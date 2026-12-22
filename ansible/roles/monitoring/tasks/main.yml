@@ -50,7 +50,7 @@
 
 - name: Copy the stack
   ansible.builtin.copy:
-    src: "{{ playbook_dir }}/../internet-monitoring/{{ item }}"
+    src: "{{ playbook_dir }}/../stacks/pi/monitoring/{{ item }}"
     dest: "{{ stacks_dir }}/internet-monitoring/"
     mode: preserve
   loop: [docker-compose.yml, prometheus, blackbox, grafana]
