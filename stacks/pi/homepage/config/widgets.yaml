@@ -7,6 +7,16 @@
     memory: true
     disk: /
 
+- datetime:
+    text_size: xl
+    locale: en-IN
+    format:
+      weekday: short
+      day: numeric
+      month: short
+      hour: numeric
+      minute: 2-digit
+
 - search:
     provider: duckduckgo
     target: _blank

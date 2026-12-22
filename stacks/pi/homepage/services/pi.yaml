@@ -1,0 +1,29 @@
+- Pi (Always On):
+  - Pi-hole:
+      icon: pi-hole.png
+      href: https://pihole.{{HOMEPAGE_VAR_DOMAIN}}/admin/
+      siteMonitor: https://pihole.{{HOMEPAGE_VAR_DOMAIN}}/admin/
+      description: DNS & Ad Blocker
+      widget:
+        type: pihole
+        url: https://pihole.{{HOMEPAGE_VAR_DOMAIN}}
+        version: 6
+        key: '{{HOMEPAGE_VAR_PIHOLE_KEY}}'
+
+  - Grafana:
+      icon: grafana.png
+      href: https://grafana.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://grafana.{{HOMEPAGE_VAR_DOMAIN}}/api/health
+      description: DNS, Network & Pi Monitoring
+
+  - Status (Gatus):
+      icon: gatus.png
+      href: https://status.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://status.{{HOMEPAGE_VAR_DOMAIN}}/health
+      description: Service Uptime & Status Page
+
+  - CCTV:
+      icon: mdi-cctv
+      href: https://cctv.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://cctv.{{HOMEPAGE_VAR_DOMAIN}}
+      description: Cameras (NVR)

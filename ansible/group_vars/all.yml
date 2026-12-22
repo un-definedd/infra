@@ -7,6 +7,10 @@ lan_cidr6:
 # Docker's default address pools, so containers may query the host's DNS.
 docker_cidr: 172.16.0.0/12
 
+# Set to true when the home server is back: shows its services on Homepage.
+# Then run ./run site.yml --tags pi_apps
+home_server_online: false
+
 # Where stacks managed by Ansible are deployed.
 stacks_dir: /opt/home-server
 textfile_dir: /var/lib/node_exporter/textfile

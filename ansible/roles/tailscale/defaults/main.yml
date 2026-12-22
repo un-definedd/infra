@@ -1,2 +1,5 @@
 # Networks this machine shares with your other Tailscale devices.
 tailscale_routes: ["{{ lan_cidr }}"]
+# Offer to carry all internet traffic of your devices when they are away. Needs
+# approval in the admin console, and is used only by devices that select it.
+tailscale_exit_node: true

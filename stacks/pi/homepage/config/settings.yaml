@@ -1,1 +1,10 @@
+title: Home
 color: stone
+statusStyle: dot
+layout:
+  Pi (Always On):
+    style: row
+    columns: 4
+  Home Server:
+    style: row
+    columns: 4

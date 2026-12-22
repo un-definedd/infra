@@ -9,6 +9,10 @@ services:
       - "127.0.0.1:3002:3000"
     volumes:
       - ./config:/app/config
+    # raw: the password may contain $ or #, which Compose would change.
+    env_file:
+      - path: .env
+        format: raw
     environment:
       HOMEPAGE_VAR_DOMAIN: keshav11.dev
       HOMEPAGE_ALLOWED_HOSTS: home.keshav11.dev,127.0.0.1:3002

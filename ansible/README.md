@@ -93,9 +93,14 @@ and turn off key expiry for that machine.
 - Pi-hole answers any address it can be reached from on these machines
   (`dns.listeningMode: ALL`). The firewall keeps out everything except the home
   network and Tailscale.
+- The Pi also offers itself as an exit node. Approve it in the admin console
+  (machine > Edit route settings), then select it on a device when needed.
+- To block ads away from home, add the Pi's Tailscale address as a global
+  nameserver under DNS in the admin console, with "Override DNS servers" on. If
+  the Pi is off, devices connected to Tailscale then have no DNS.
 
 ## Web addresses
 
 Machines in `proxy` run a small Caddy for their own pages, listed as
 `caddy_sites` in `host_vars`. Each name also needs a line in `pihole_hosts`
-(`group_vars/dns.yml`). The server keeps its own Caddy, in [`stacks/server/caddy/`](../stacks/server/caddy).
+(`group_vars/dns.yml`). `cctv` is the NVR, passed on by the Pi. The server keeps its own Caddy, in [`stacks/server/caddy/`](../stacks/server/caddy).

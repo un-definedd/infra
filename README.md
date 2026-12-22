@@ -16,7 +16,7 @@ Everything that runs at home, organized by machine.
 
 | Machine | Runs | Managed by |
 |---|---|---|
-| `pi` (`192.168.1.200`) | Pi-hole, Unbound, Prometheus, Grafana (`grafana.keshav11.dev`), Alertmanager (Telegram), Gatus (`status.keshav11.dev`), Homepage (`home.keshav11.dev`), Tailscale, Caddy | [`ansible/`](ansible/README.md) |
+| `pi` (`192.168.1.200`) | Pi-hole, Unbound, Prometheus, Grafana (`grafana.keshav11.dev`), Alertmanager (Telegram), Gatus (`status.keshav11.dev`), Homepage (`home.keshav11.dev`), the NVR's page (`cctv.keshav11.dev`), Tailscale, Caddy | [`ansible/`](ansible/README.md) |
 | `server` (`192.168.1.100`) | Media, photos, documents, and heavier stacks in `stacks/server/` | `scripts/stackctl.sh server update` (until moved to Ansible) |
 
 Devices get their DNS server from the ISP router's DHCP (`192.168.1.200`). The

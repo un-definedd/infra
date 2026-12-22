@@ -54,6 +54,7 @@
     - name: Set the shared routes
       ansible.builtin.command: >-
         tailscale set --accept-dns=false --advertise-routes={{ tailscale_routes | join(',') }}
+        --advertise-exit-node={{ tailscale_exit_node | bool | lower }}
       changed_when: false
       when: not ansible_check_mode
 
@@ -62,6 +63,7 @@
     - name: Ask for a sign-in link
       ansible.builtin.command: >-
         tailscale up --timeout=15s --accept-dns=false --advertise-routes={{ tailscale_routes | join(',') }}
+        --advertise-exit-node={{ tailscale_exit_node | bool | lower }}
       changed_when: true
       failed_when: false
       when: not ansible_check_mode and
