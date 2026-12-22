@@ -74,6 +74,10 @@ services:
   speedtest:
     image: miguelndecarvalho/speedtest-exporter:v3.5.4
     restart: unless-stopped
+    # The image's own check uses localhost, which tries IPv6 and always fails.
+    healthcheck:
+      test: [CMD, wget, -q, --tries=1, --spider, "http://127.0.0.1:9798/"]
+      timeout: 10s
     networks:
       - back-tier
 
