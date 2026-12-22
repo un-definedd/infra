@@ -23,6 +23,7 @@ pihole_settings:
   ntp.ipv4.active: false
   ntp.ipv6.active: false
   ntp.sync.active: false
+  database.DBimport: true
   database.maxDBdays: 7
   database.network.expire: 10
   webserver.port: "8019,8020s,[::]:8019o,[::]:8020os"
