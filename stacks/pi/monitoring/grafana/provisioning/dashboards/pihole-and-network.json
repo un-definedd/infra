@@ -9,6 +9,58 @@
     "from": "now-6h",
     "to": "now"
   },
+  "templating": {
+    "list": [
+      {
+        "name": "client",
+        "label": "Device",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(pihole_client_domain_queries_24h, client)",
+        "query": {
+          "query": "label_values(pihole_client_domain_queries_24h, client)",
+          "refId": "client"
+        },
+        "refresh": 2,
+        "sort": 3,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "result",
+        "label": "Result",
+        "type": "custom",
+        "query": "blocked,allowed",
+        "multi": false,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "hide",
+        "label": "The Pi's own lookups",
+        "type": "custom",
+        "query": "Hidden : 127[.].*|::1|172[.].*|192[.]168[.]1[.]200,Shown : none",
+        "multi": false,
+        "includeAll": false,
+        "current": {
+          "text": "Hidden",
+          "value": "127[.].*|::1|172[.].*|192[.]168[.]1[.]200"
+        }
+      }
+    ]
+  },
   "panels": [
     {
       "id": 1,
@@ -38,7 +90,7 @@
       "gridPos": { "x": 3, "y": 0, "w": 3, "h": 4 },
       "targets": [
         {
-          "expr": "pihole_queries_24h{disposition=\"blocked\"} / clamp_min(sum(pihole_queries_24h), 1)",
+          "expr": "sum(pihole_queries_24h{disposition=\"blocked\"}) / clamp_min(sum(pihole_queries_24h), 1)",
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" }
         }
@@ -68,7 +120,7 @@
       "gridPos": { "x": 6, "y": 0, "w": 3, "h": 4 },
       "targets": [
         {
-          "expr": "pihole_queries_24h{disposition=\"cached\"} / clamp_min(sum(pihole_queries_24h), 1)",
+          "expr": "sum(pihole_queries_24h{disposition=\"cached\"}) / clamp_min(sum(pihole_queries_24h), 1)",
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" }
         }
@@ -284,11 +336,341 @@
       }
     },
     {
+      "id": 18,
+      "type": "table",
+      "title": "Who is requesting what (last 5 min)",
+      "description": "Top 10 rows per device, for blocked and allowed separately. Click a domain for its full Pi-hole log.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 12
+      },
+      "targets": [
+        {
+          "expr": "sort_desc(pihole_client_domain_queries_5m{client=~\"$client\", client!~\"$hide\", result=~\"$result\"})",
+          "format": "table",
+          "instant": true,
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "instance": true,
+              "job": true
+            },
+            "indexByName": {
+              "domain": 0,
+              "client": 1,
+              "result": 2,
+              "reason": 3,
+              "Value": 4
+            },
+            "renameByName": {
+              "domain": "Domain",
+              "client": "Device",
+              "result": "Result",
+              "reason": "How",
+              "Value": "Queries"
+            }
+          }
+        }
+      ],
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Queries",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Domain"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open in Pi-hole",
+                    "url": "https://pihole.keshav11.dev/admin/queries?domain=${__value.text}&client_ip=${__data.fields.Device}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Device"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Result"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "blocked": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "allowed": {
+                        "color": "green",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "How"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Queries"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 115
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 19,
+      "type": "table",
+      "title": "Who is requesting what (24h)",
+      "description": "Top 10 rows per device, for blocked and allowed separately. Click a domain for its full Pi-hole log.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 12
+      },
+      "targets": [
+        {
+          "expr": "sort_desc(pihole_client_domain_queries_24h{client=~\"$client\", client!~\"$hide\", result=~\"$result\"})",
+          "format": "table",
+          "instant": true,
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "instance": true,
+              "job": true
+            },
+            "indexByName": {
+              "domain": 0,
+              "client": 1,
+              "result": 2,
+              "reason": 3,
+              "Value": 4
+            },
+            "renameByName": {
+              "domain": "Domain",
+              "client": "Device",
+              "result": "Result",
+              "reason": "How",
+              "Value": "Queries"
+            }
+          }
+        }
+      ],
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Queries",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Domain"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open in Pi-hole",
+                    "url": "https://pihole.keshav11.dev/admin/queries?domain=${__value.text}&client_ip=${__data.fields.Device}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Device"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Result"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "blocked": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "allowed": {
+                        "color": "green",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "How"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Queries"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 115
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": 11,
       "type": "timeseries",
       "title": "Unbound Recursion Latency",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "x": 0, "y": 12, "w": 12, "h": 7 },
+      "gridPos": { "x": 0, "y": 24, "w": 12, "h": 7 },
       "targets": [
         {
           "expr": "unbound_recursion_time_avg_seconds",
@@ -315,7 +697,7 @@
       "type": "timeseries",
       "title": "DNS Reply Types (5m, errors & non-IP)",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "x": 12, "y": 12, "w": 12, "h": 7 },
+      "gridPos": { "x": 12, "y": 24, "w": 12, "h": 7 },
       "targets": [
         {
           "expr": "pihole_reply_5m{type=~\"NXDOMAIN|SERVFAIL|REFUSED|NODATA\"}",
@@ -342,7 +724,7 @@
       "type": "stat",
       "title": "LAN Devices",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "x": 0, "y": 19, "w": 12, "h": 5 },
+      "gridPos": { "x": 0, "y": 31, "w": 12, "h": 5 },
       "targets": [
         {
           "expr": "probe_success{job=\"lan\"}",
@@ -384,7 +766,7 @@
       "type": "stat",
       "title": "Pi HTTPS Services",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "x": 12, "y": 19, "w": 12, "h": 5 },
+      "gridPos": { "x": 12, "y": 31, "w": 12, "h": 5 },
       "targets": [
         {
           "expr": "probe_success{job=\"https_local\"}",
@@ -427,7 +809,7 @@
       "type": "timeseries",
       "title": "LAN Ping Latency",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "x": 0, "y": 24, "w": 12, "h": 7 },
+      "gridPos": { "x": 0, "y": 36, "w": 12, "h": 7 },
       "targets": [
         {
           "expr": "probe_duration_seconds{job=\"lan\"}",
@@ -454,7 +836,7 @@
       "type": "timeseries",
       "title": "Pi HTTPS Response Time",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "x": 12, "y": 24, "w": 12, "h": 7 },
+      "gridPos": { "x": 12, "y": 36, "w": 12, "h": 7 },
       "targets": [
         {
           "expr": "probe_duration_seconds{job=\"https_local\"} and on(instance) (probe_success{job=\"https_local\"} @ end())",
@@ -481,7 +863,7 @@
       "type": "timeseries",
       "title": "Top Active DNS Clients (queries / 5m)",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "x": 0, "y": 31, "w": 24, "h": 8 },
+      "gridPos": { "x": 0, "y": 43, "w": 24, "h": 8 },
       "targets": [
         {
           "expr": "pihole_top_client_queries_5m",

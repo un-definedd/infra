@@ -10,6 +10,7 @@ next to the deployed copy in `/opt/home-server/internet-monitoring`.
 | Dashboard | Shows |
 |---|---|
 | DNS health | Pi-hole and Unbound status, refused devices, last backup |
+| Pi-hole & Network | Query totals, which device asks for which domain and whether it was blocked, network devices |
 | Internet connection | Test websites, speed test |
 | Pi hardware | The machine: CPU, memory, disk, network |
 

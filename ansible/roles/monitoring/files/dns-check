@@ -51,33 +51,41 @@ import os, re, sqlite3, time
 def esc(val):
     return re.sub(r'[^a-zA-Z0-9_.:-]', '_', str(val))
 
+def label(val):
+    # Not esc(): two names must never become one label, or node-exporter rejects the file.
+    return str(val).replace("\\", r"\\").replace('"', r'\"').replace("\n", r"\n")
+
 now = int(time.time())
 try:
     con = sqlite3.connect("file:/etc/pihole/pihole-FTL.db?mode=ro", uri=True, timeout=3)
     cur = con.cursor()
-    blocked_set = {1, 4, 5, 6, 7, 8, 9, 10, 11, 15, 16}
-    forwarded_set = {2, 12, 13, 14}
+    # Pi-hole's query status codes: https://docs.pi-hole.net/database/query-database/
+    statuses = {
+        1: ("blocked", "blocklist"), 9: ("blocked", "blocklist"),
+        4: ("blocked", "regex rule"), 10: ("blocked", "regex rule"),
+        5: ("blocked", "denied by hand"), 11: ("blocked", "denied by hand"),
+        6: ("blocked", "upstream"), 7: ("blocked", "upstream"),
+        8: ("blocked", "upstream"), 18: ("blocked", "upstream"),
+        15: ("blocked", "database busy"), 16: ("blocked", "special domain"),
+        3: ("cached", "cache"), 17: ("cached", "cache"),
+        2: ("forwarded", "forwarded"), 12: ("forwarded", "forwarded"),
+        13: ("forwarded", "forwarded"), 14: ("forwarded", "forwarded"),
+    }
 
     def bucket(status):
-        if status in blocked_set:
-            return "blocked"
-        if status == 3:
-            return "cached"
-        if status in forwarded_set:
-            return "forwarded"
-        return "other"
+        return statuses.get(status, ("other", "unknown"))[0]
 
-    for label, window in (("5m", 300), ("24h", 86400)):
+    for name, window in (("5m", 300), ("24h", 86400)):
         counts = {"blocked": 0, "cached": 0, "forwarded": 0, "other": 0}
         for st, cnt in cur.execute(
             "SELECT status, COUNT(*) FROM queries WHERE timestamp >= ? GROUP BY status",
             (now - window,),
         ):
             counts[bucket(st)] += cnt
-        print(f"# HELP pihole_queries_{label} Pi-hole DNS queries in the last {label} by disposition.")
-        print(f"# TYPE pihole_queries_{label} gauge")
+        print(f"# HELP pihole_queries_{name} Pi-hole DNS queries in the last {name} by disposition.")
+        print(f"# TYPE pihole_queries_{name} gauge")
         for k, v in counts.items():
-            print(f'pihole_queries_{label}{{disposition="{k}"}} {v}')
+            print(f'pihole_queries_{name}{{disposition="{k}"}} {v}')
 
     reply_names = {1: "NODATA", 2: "NXDOMAIN", 3: "CNAME", 4: "IP", 7: "SERVFAIL", 8: "REFUSED"}
     replies = {"NODATA": 0, "NXDOMAIN": 0, "CNAME": 0, "IP": 0, "SERVFAIL": 0, "REFUSED": 0, "OTHER": 0}
@@ -114,9 +122,27 @@ try:
         "SELECT domain, COUNT(*) AS c FROM queries WHERE timestamp >= ? GROUP BY domain ORDER BY c DESC LIMIT 10",
         (now - 86400,),
     ):
-        # Not esc(): two names must never become one label, or node-exporter rejects the file.
-        label = str(domain).replace("\\", r"\\").replace('"', r'\"').replace("\n", r"\n")
-        print(f'pihole_top_domain_queries_24h{{domain="{label}"}} {cnt}')
+        print(f'pihole_top_domain_queries_24h{{domain="{label(domain)}"}} {cnt}')
+
+    # Limited per client and result, so one noisy device cannot hide the others.
+    for name, window in (("5m", 300), ("24h", 86400)):
+        totals = {}
+        for client, domain, st, cnt in cur.execute(
+            "SELECT client, domain, status, COUNT(*) FROM queries WHERE timestamp >= ? GROUP BY client, domain, status",
+            (now - window,),
+        ):
+            disposition, reason = statuses.get(st, ("other", "unknown"))
+            result = {"cached": "allowed", "forwarded": "allowed"}.get(disposition, disposition)
+            rows = totals.setdefault((client, result), {})
+            rows[domain, reason] = rows.get((domain, reason), 0) + cnt
+        print(f"# HELP pihole_client_domain_queries_{name} Top 10 rows per client and result in the last {name}.")
+        print(f"# TYPE pihole_client_domain_queries_{name} gauge")
+        for (client, result), rows in totals.items():
+            for (domain, reason), cnt in sorted(rows.items(), key=lambda r: -r[1])[:10]:
+                print(
+                    f'pihole_client_domain_queries_{name}{{client="{label(client)}",domain="{label(domain)}",'
+                    f'result="{result}",reason="{reason}"}} {cnt}'
+                )
     con.close()
 except Exception:
     pass
