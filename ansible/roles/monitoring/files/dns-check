@@ -46,7 +46,7 @@ trap 'rm -f "$tmp"' EXIT
   # Pi-hole v6 traffic, blocking, client, and gravity stats (read-only SQLite).
   if [[ -r /etc/pihole/pihole-FTL.db ]] && command -v python3 >/dev/null 2>&1; then
     python3 - <<'PY' || true
-import os, re, sqlite3, time
+import collections, ipaddress, json, os, re, sqlite3, subprocess, time
 
 def esc(val):
     return re.sub(r'[^a-zA-Z0-9_.:-]', '_', str(val))
@@ -72,86 +72,115 @@ try:
         13: ("forwarded", "forwarded"), 14: ("forwarded", "forwarded"),
     }
 
-    # The ISP router's management calls. Blocked, so it retries all day; the
-    # isp_agent label lets the dashboard leave them out.
-    agent = "domain IN ('vcs.actcorp.in', 'wifiagent.actcorp.in')"
-    yesno = {0: "no", 1: "yes"}
+    # Two labels let the dashboard leave out lookups that are not anyone browsing:
+    # isp_agent, the ISP router's blocked management calls, retried all day, and
+    # origin "pi", this machine and its containers, which are mostly checks.
+    agent_names = {"vcs.actcorp.in", "wifiagent.actcorp.in"}
+    containers = ipaddress.ip_network("172.16.0.0/12")
+    own = {
+        a["local"]
+        for i in json.loads(subprocess.run(["ip", "-j", "addr"], check=True, capture_output=True, text=True).stdout)
+        for a in i["addr_info"]
+        if "local" in a
+    }
 
-    def bucket(status):
-        return statuses.get(status, ("other", "unknown"))[0]
+    def origin(client):
+        if client in own:
+            return "pi"
+        try:
+            ip = ipaddress.ip_address(client)
+        except ValueError:
+            return "device"
+        return "pi" if ip.is_loopback or (ip.version == 4 and ip in containers) else "device"
 
+    def yesno(domain):
+        return "yes" if domain in agent_names else "no"
+
+    def header(metric, text):
+        print(f"# HELP {metric} {text}")
+        print(f"# TYPE {metric} gauge")
+
+    def top(counts, n):
+        """The n largest keys, both with and without this machine's own lookups."""
+        everyone, devices = collections.Counter(), collections.Counter()
+        for (key, who), cnt in counts.items():
+            everyone[key] += cnt
+            if who == "device":
+                devices[key] += cnt
+        return {k for c in (everyone, devices) for k, _ in c.most_common(n)}
+
+    windows = {}
     for name, window in (("5m", 300), ("24h", 86400)):
-        counts = {(d, a): 0 for d in ("blocked", "cached", "forwarded", "other") for a in yesno.values()}
-        for st, is_agent, cnt in cur.execute(
-            f"SELECT status, {agent} AS a, COUNT(*) FROM queries WHERE timestamp >= ? GROUP BY status, a",
-            (now - window,),
-        ):
-            counts[bucket(st), yesno[is_agent]] += cnt
-        print(f"# HELP pihole_queries_{name} Pi-hole DNS queries in the last {name} by disposition.")
-        print(f"# TYPE pihole_queries_{name} gauge")
-        for (k, a), v in counts.items():
-            print(f'pihole_queries_{name}{{disposition="{k}",isp_agent="{a}"}} {v}')
+        windows[name] = rows = [
+            (client, domain, *statuses.get(st, ("other", "unknown")), cnt)
+            for client, domain, st, cnt in cur.execute(
+                "SELECT client, domain, status, COUNT(*) FROM queries WHERE timestamp >= ? GROUP BY client, domain, status",
+                (now - window,),
+            )
+        ]
 
-    reply_names = {1: "NODATA", 2: "NXDOMAIN", 3: "CNAME", 4: "IP", 7: "SERVFAIL", 8: "REFUSED"}
-    replies = {"NODATA": 0, "NXDOMAIN": 0, "CNAME": 0, "IP": 0, "SERVFAIL": 0, "REFUSED": 0, "OTHER": 0}
-    for rt, cnt in cur.execute(
-        "SELECT reply_type, COUNT(*) FROM queries WHERE timestamp >= ? GROUP BY reply_type",
-        (now - 300,),
-    ):
-        replies[reply_names.get(rt, "OTHER")] += cnt
-    print("# HELP pihole_reply_5m Pi-hole DNS reply types in the last 5 minutes.")
-    print("# TYPE pihole_reply_5m gauge")
-    for k, v in replies.items():
-        print(f'pihole_reply_5m{{type="{k}"}} {v}')
+        counts = {
+            (d, a, o): 0
+            for d in ("blocked", "cached", "forwarded", "other") for a in ("no", "yes") for o in ("device", "pi")
+        }
+        for client, domain, disposition, _, cnt in rows:
+            counts[disposition, yesno(domain), origin(client)] += cnt
+        header(f"pihole_queries_{name}", f"Pi-hole DNS queries in the last {name} by disposition.")
+        for (d, a, o), cnt in counts.items():
+            print(f'pihole_queries_{name}{{disposition="{d}",isp_agent="{a}",origin="{o}"}} {cnt}')
 
-    c15 = cur.execute("SELECT COUNT(DISTINCT client) FROM queries WHERE timestamp >= ?", (now - 900,)).fetchone()[0]
-    c24 = cur.execute("SELECT COUNT(DISTINCT client) FROM queries WHERE timestamp >= ?", (now - 86400,)).fetchone()[0]
-    print("# HELP pihole_unique_clients_15m Unique DNS clients seen in the last 15 minutes.")
-    print("# TYPE pihole_unique_clients_15m gauge")
-    print(f"pihole_unique_clients_15m {c15}")
-    print("# HELP pihole_unique_clients_24h Unique DNS clients seen in the last 24 hours.")
-    print("# TYPE pihole_unique_clients_24h gauge")
-    print(f"pihole_unique_clients_24h {c24}")
-
-    print("# HELP pihole_top_client_queries_5m Top 5 DNS clients by query count in the last 5 minutes.")
-    print("# TYPE pihole_top_client_queries_5m gauge")
-    for client, agent_cnt, cnt in cur.execute(
-        f"SELECT client, SUM({agent}), COUNT(*) AS c FROM queries WHERE timestamp >= ? GROUP BY client ORDER BY c DESC LIMIT 5",
-        (now - 300,),
-    ).fetchall():
-        for a, v in (("no", cnt - agent_cnt), ("yes", agent_cnt)):
-            if v:
-                print(f'pihole_top_client_queries_5m{{client="{esc(client)}",isp_agent="{a}"}} {v}')
-
-    # The agent's names come on top of the 10, so 10 remain when they are hidden.
-    print("# HELP pihole_top_domain_queries_24h Top 10 requested domains by query count in the last 24 hours.")
-    print("# TYPE pihole_top_domain_queries_24h gauge")
-    for a in yesno:
-        for domain, cnt in cur.execute(
-            f"SELECT domain, COUNT(*) AS c FROM queries WHERE timestamp >= ? AND ({agent}) = ? GROUP BY domain ORDER BY c DESC LIMIT 10",
-            (now - 86400, a),
-        ):
-            print(f'pihole_top_domain_queries_24h{{domain="{label(domain)}",isp_agent="{yesno[a]}"}} {cnt}')
-
-    # Limited per client and result, so one noisy device cannot hide the others.
-    for name, window in (("5m", 300), ("24h", 86400)):
+        # Limited per client and result, so one noisy device cannot hide the others.
         totals = {}
-        for client, domain, st, is_agent, cnt in cur.execute(
-            f"SELECT client, domain, status, {agent}, COUNT(*) FROM queries WHERE timestamp >= ? GROUP BY client, domain, status",
-            (now - window,),
-        ):
-            disposition, reason = statuses.get(st, ("other", "unknown"))
+        for client, domain, disposition, reason, cnt in rows:
             result = {"cached": "allowed", "forwarded": "allowed"}.get(disposition, disposition)
-            rows = totals.setdefault((client, result, yesno[is_agent]), {})
-            rows[domain, reason] = rows.get((domain, reason), 0) + cnt
-        print(f"# HELP pihole_client_domain_queries_{name} Top 10 rows per client and result in the last {name}.")
-        print(f"# TYPE pihole_client_domain_queries_{name} gauge")
-        for (client, result, a), rows in totals.items():
-            for (domain, reason), cnt in sorted(rows.items(), key=lambda r: -r[1])[:10]:
+            group = totals.setdefault((client, result, yesno(domain)), collections.Counter())
+            group[domain, reason] += cnt
+        header(f"pihole_client_domain_queries_{name}", f"Top 10 rows per client and result in the last {name}.")
+        for (client, result, a), group in totals.items():
+            for (domain, reason), cnt in group.most_common(10):
                 print(
                     f'pihole_client_domain_queries_{name}{{client="{label(client)}",domain="{label(domain)}",'
-                    f'result="{result}",reason="{reason}",isp_agent="{a}"}} {cnt}'
+                    f'result="{result}",reason="{reason}",isp_agent="{a}",origin="{origin(client)}"}} {cnt}'
                 )
+
+    reply_names = {1: "NODATA", 2: "NXDOMAIN", 3: "CNAME", 4: "IP", 7: "SERVFAIL", 8: "REFUSED"}
+    replies = {(t, o): 0 for t in (*reply_names.values(), "OTHER") for o in ("device", "pi")}
+    for client, rt, cnt in cur.execute(
+        "SELECT client, reply_type, COUNT(*) FROM queries WHERE timestamp >= ? GROUP BY client, reply_type",
+        (now - 300,),
+    ):
+        replies[reply_names.get(rt, "OTHER"), origin(client)] += cnt
+    header("pihole_reply_5m", "Pi-hole DNS reply types in the last 5 minutes.")
+    for (t, o), cnt in replies.items():
+        print(f'pihole_reply_5m{{type="{t}",origin="{o}"}} {cnt}')
+
+    for name, window in (("15m", 900), ("24h", 86400)):
+        clients = [
+            origin(c) for c, in cur.execute("SELECT DISTINCT client FROM queries WHERE timestamp >= ?", (now - window,))
+        ]
+        header(f"pihole_unique_clients_{name}", f"Unique DNS clients seen in the last {name}.")
+        for o in ("device", "pi"):
+            print(f'pihole_unique_clients_{name}{{origin="{o}"}} {clients.count(o)}')
+
+    by_client, split = collections.Counter(), collections.Counter()
+    for client, domain, _, _, cnt in windows["5m"]:
+        by_client[client, origin(client)] += cnt
+        split[client, yesno(domain)] += cnt
+    header("pihole_top_client_queries_5m", "Top 5 DNS clients by query count in the last 5 minutes.")
+    chosen = top(by_client, 5)
+    for (client, a), cnt in split.items():
+        if client in chosen:
+            print(f'pihole_top_client_queries_5m{{client="{esc(client)}",isp_agent="{a}",origin="{origin(client)}"}} {cnt}')
+
+    # The agent's names come on top of the 10, so 10 remain when they are hidden.
+    by_domain = collections.Counter()
+    for client, domain, _, _, cnt in windows["24h"]:
+        by_domain[domain, origin(client)] += cnt
+    chosen = agent_names | top({k: v for k, v in by_domain.items() if k[0] not in agent_names}, 10)
+    header("pihole_top_domain_queries_24h", "Top 10 requested domains by query count in the last 24 hours.")
+    for (domain, o), cnt in by_domain.items():
+        if domain in chosen:
+            print(f'pihole_top_domain_queries_24h{{domain="{label(domain)}",isp_agent="{yesno(domain)}",origin="{o}"}} {cnt}')
     con.close()
 except Exception:
     pass
