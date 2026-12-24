@@ -58,6 +58,19 @@
           "text": "Hidden",
           "value": "127[.].*|::1|172[.].*|192[.]168[.]1[.]200"
         }
+      },
+      {
+        "name": "isp",
+        "label": "ACT router calls",
+        "description": "vcs.actcorp.in and wifiagent.actcorp.in: the ACT router's blocked, constantly retried management calls. Also changes the totals and percentages.",
+        "type": "custom",
+        "query": "Hidden : no|,Shown : .*",
+        "multi": false,
+        "includeAll": false,
+        "current": {
+          "text": "Hidden",
+          "value": "no|"
+        }
       }
     ]
   },
@@ -70,7 +83,7 @@
       "gridPos": { "x": 0, "y": 0, "w": 3, "h": 4 },
       "targets": [
         {
-          "expr": "sum(pihole_queries_24h)",
+          "expr": "sum(pihole_queries_24h{isp_agent=~\"$isp\"})",
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" }
         }
@@ -90,7 +103,7 @@
       "gridPos": { "x": 3, "y": 0, "w": 3, "h": 4 },
       "targets": [
         {
-          "expr": "sum(pihole_queries_24h{disposition=\"blocked\"}) / clamp_min(sum(pihole_queries_24h), 1)",
+          "expr": "sum(pihole_queries_24h{disposition=\"blocked\", isp_agent=~\"$isp\"}) / clamp_min(sum(pihole_queries_24h{isp_agent=~\"$isp\"}), 1)",
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" }
         }
@@ -120,7 +133,7 @@
       "gridPos": { "x": 6, "y": 0, "w": 3, "h": 4 },
       "targets": [
         {
-          "expr": "sum(pihole_queries_24h{disposition=\"cached\"}) / clamp_min(sum(pihole_queries_24h), 1)",
+          "expr": "sum(pihole_queries_24h{disposition=\"cached\", isp_agent=~\"$isp\"}) / clamp_min(sum(pihole_queries_24h{isp_agent=~\"$isp\"}), 1)",
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" }
         }
@@ -282,7 +295,7 @@
       "gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
       "targets": [
         {
-          "expr": "pihole_queries_5m",
+          "expr": "sum by (disposition) (pihole_queries_5m{isp_agent=~\"$isp\"})",
           "legendFormat": "{{disposition}}",
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" }
@@ -313,7 +326,7 @@
       "gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
       "targets": [
         {
-          "expr": "sort_desc(pihole_top_domain_queries_24h)",
+          "expr": "topk(10, pihole_top_domain_queries_24h{isp_agent=~\"$isp\"})",
           "instant": true,
           "legendFormat": "{{domain}}",
           "refId": "A",
@@ -352,7 +365,7 @@
       },
       "targets": [
         {
-          "expr": "sort_desc(pihole_client_domain_queries_5m{client=~\"$client\", client!~\"$hide\", result=~\"$result\"})",
+          "expr": "sort_desc(pihole_client_domain_queries_5m{client=~\"$client\", client!~\"$hide\", result=~\"$result\", isp_agent=~\"$isp\"})",
           "format": "table",
           "instant": true,
           "refId": "A",
@@ -370,7 +383,8 @@
               "Time": true,
               "__name__": true,
               "instance": true,
-              "job": true
+              "job": true,
+              "isp_agent": true
             },
             "indexByName": {
               "domain": 0,
@@ -517,7 +531,7 @@
       },
       "targets": [
         {
-          "expr": "sort_desc(pihole_client_domain_queries_24h{client=~\"$client\", client!~\"$hide\", result=~\"$result\"})",
+          "expr": "sort_desc(pihole_client_domain_queries_24h{client=~\"$client\", client!~\"$hide\", result=~\"$result\", isp_agent=~\"$isp\"})",
           "format": "table",
           "instant": true,
           "refId": "A",
@@ -535,7 +549,8 @@
               "Time": true,
               "__name__": true,
               "instance": true,
-              "job": true
+              "job": true,
+              "isp_agent": true
             },
             "indexByName": {
               "domain": 0,
@@ -866,7 +881,7 @@
       "gridPos": { "x": 0, "y": 43, "w": 24, "h": 8 },
       "targets": [
         {
-          "expr": "pihole_top_client_queries_5m",
+          "expr": "sum by (client) (pihole_top_client_queries_5m{isp_agent=~\"$isp\"})",
           "legendFormat": "{{client}}",
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" }
