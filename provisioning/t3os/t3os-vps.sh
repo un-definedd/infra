@@ -1,0 +1,363 @@
+#!/usr/bin/env bash
+# Turns a running Ubuntu 26.04 server (a VPS) into a t3os machine, without its installer.
+# Unofficial. t3os: https://github.com/pingdotgg/t3os
+#
+#   sudo bash t3os-vps.sh --check        only look, change nothing
+#   sudo bash t3os-vps.sh                install (asks first, reboots at the end)
+#   sudo t3os-vps status                 how far it is
+#
+# Options:
+#   --user NAME       login user that the agents run as. Default: the user who ran sudo.
+#                     As root, a missing user is created with root's SSH keys.
+#   --hostname NAME   default: keep the current name
+#   --kernel          also install Linux 7.3 from Ubuntu 26.10, as t3os does on PCs
+#   --yes             do not ask
+#
+# It downloads one fixed t3os release, checks its hash, copies the same files that the
+# installer copies, and then runs t3os's own first-boot script. What it does differently:
+#   - no disk changes: no LVM and no separate /home. Swap is a file
+#   - your network settings, SSH host keys and passwords stay as they are
+#   - no Wi-Fi setup and no hardware watchdog
+#   - Ubuntu's own kernel stays, unless you use --kernel
+#   - no "install completed" ping to the t3os project
+set -Eeuo pipefail
+umask 022
+
+VERSION=0.0.6
+SHA256=3725e700b12125b541b2cef6ec493f026c0d5b58e06c5e1f816fa7127df16731
+URL=https://github.com/pingdotgg/t3os/releases/download/v$VERSION/t3os.tar.gz
+STATE=/var/lib/t3os
+SRC=/usr/local/share/t3os-vps # the changed release, for the part after the reboot
+SELF=/usr/local/sbin/t3os-vps
+
+say() { printf '\n==> %s\n' "$*"; }
+warn() { printf 'WARNING: %s\n' "$*" >&2; }
+fail() { printf 'STOPPED: %s\n' "$*" >&2; exit 1; }
+trap 'echo "STOPPED: line $LINENO failed: $BASH_COMMAND. Fix it and run this again." >&2' ERR
+
+# ------------------------------------------------------------ after the reboot
+
+status() {
+  local text
+  [[ -d $STATE ]] || { echo "t3os is not installed."; return 1; }
+  text=$(sed -n 's/^  t3os: //p' /etc/issue 2>/dev/null || true)
+  echo "First boot: ${text:-not started}"
+  if [[ ! -e $STATE/done ]]; then
+    echo "It is still working. Follow it with: sudo journalctl -fu t3os-firstboot"
+  elif [[ -e $STATE/vps-finished ]]; then
+    echo "Agent screens: set up"
+    if [[ $text == ready:* ]]; then
+      echo "Everything is done. Check it with: t3os doctor"
+    else
+      echo "It works, but something is missing (see above). To install what is missing, give an agent"
+      echo "the output of: t3os doctor"
+    fi
+  else
+    echo "Agent screens: $(systemctl is-active t3os-vps-finish.service || true)"
+    echo "Log: sudo journalctl -u t3os-vps-finish"
+  fi
+}
+
+# t3os sets up the agent screens from another computer, with stick/desktop.sh over SSH.
+# Here that script runs on the server itself, with an `ssh` that runs the command locally.
+finish() {
+  local user uid home shim
+  # shellcheck source=/dev/null
+  . /etc/t3os/settings
+  user=$T3OS_USER
+  uid=$(id -u "$user")
+  home=$(getent passwd "$user" | cut -d: -f6)
+  shim=$(mktemp -d)
+  # shellcheck disable=SC2064
+  trap "rm -rf '$shim'" EXIT
+  cat >"$shim/ssh" <<'EOF'
+#!/bin/bash
+# ssh [-o option]... host command... : runs the command here, as sshd would.
+while [[ ${1:-} == -o ]]; do shift 2; done
+shift
+cd ~ || exit
+exec /bin/bash -c ". ~/.bashrc
+$*"
+EOF
+  chmod 755 "$shim" "$shim/ssh"
+  for _ in $(seq 60); do
+    [[ ! -S /run/user/$uid/bus ]] || break
+    sleep 1
+  done
+  runuser -u "$user" -- env -i HOME="$home" USER="$user" LOGNAME="$user" SHELL=/bin/bash LANG=C.UTF-8 \
+    XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+    PATH="$shim:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+    bash "$SRC/stick/desktop.sh" localhost
+  touch "$STATE/vps-finished"
+  echo "t3os-vps: everything is set up"
+}
+
+# --------------------------------------------------------------------- options
+
+user='' hostname='' kernel=0 yes=0 check=0
+while (($#)); do
+  case $1 in
+    status) status; exit ;;
+    finish) finish; exit ;;
+    --user) user=${2:?--user needs a name}; shift ;;
+    --hostname) hostname=${2:?--hostname needs a name}; shift ;;
+    --kernel) kernel=1 ;;
+    --yes) yes=1 ;;
+    --check) check=1 ;;
+    -h | --help) sed -n '2,/^set -E/{/^set -E/d;s/^# \{0,1\}//;p}' "$0"; exit ;;
+    *) fail "unknown option $1. See --help" ;;
+  esac
+  shift
+done
+
+# ------------------------------------------------------- checks, changes nothing
+
+((EUID == 0)) || fail "run it with sudo"
+# shellcheck source=/dev/null
+os=$(. /etc/os-release && echo "$ID $VERSION_ID") # in a subshell, because that file sets VERSION too
+[[ $os == "ubuntu 26.04" ]] || fail "this needs Ubuntu 26.04, and this is $os"
+[[ $(uname -m) == x86_64 ]] || fail "t3os needs an Intel or AMD processor, and this is $(uname -m)"
+[[ -d /run/systemd/system ]] || fail "systemd is not running here"
+if systemd-detect-virt --quiet --container && [[ ${T3OS_VPS_TEST:-} != 1 ]]; then
+  fail "this is a container. t3os needs a real machine or a full VM (KVM)"
+fi
+[[ ! -e $STATE/done ]] || { status; fail "t3os is already installed here"; }
+
+user=${user:-${SUDO_USER:-}}
+[[ -n $user && $user != root ]] || fail "name the user that agents run as, for example: --user dev"
+[[ $user =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || fail "'$user' is not a valid user name"
+new_user=0
+if id "$user" &>/dev/null; then
+  (($(id -u "$user") >= 1000)) || fail "$user is a system user. Use another name"
+  keys=$(getent passwd "$user" | cut -d: -f6)/.ssh/authorized_keys
+else
+  new_user=1
+  keys=/root/.ssh/authorized_keys
+fi
+# Password login ends, so without a working key nobody gets in again.
+ssh-keygen -lf "$keys" &>/dev/null ||
+  fail "there is no SSH key in $keys, and t3os turns off password login. On your own computer run: ssh-copy-id $( ((new_user)) && echo root || echo "$user")@<this server>"
+
+hostname=${hostname:-$(hostname -s)}
+hostname=${hostname,,}
+[[ $hostname =~ ^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$ ]] || fail "'$hostname' is not a valid host name. Use --hostname with a-z, 0-9 and -"
+
+mkdir -p /run/sshd
+mapfile -t ports < <(sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' | sort -un)
+# With socket activation, the port can also come from ssh.socket.
+mapfile -t -O "${#ports[@]}" ports < <(systemctl show -p Listen --value ssh.socket 2>/dev/null | grep -oE ':[0-9]+ ' | tr -d ': ' | sort -un)
+mapfile -t ports < <(printf '%s\n' 22 "${ports[@]}" | grep -E '^[0-9]+$' | sort -un)
+
+ram=$(awk '/^MemTotal/ { print int($2 / 1048576 + 0.99) }' /proc/meminfo)
+free=$(($(df --output=avail -B1 / | tail -n 1) / 1073741824))
+disk=$(($(df --output=size -B1 / | tail -n 1) / 1073741824))
+((ram >= 7)) || warn "this server has $ram GB of RAM. t3os asks for 8 GB"
+((free >= 25)) || fail "only $free GB of disk are free. This needs 25 GB"
+
+swap=0
+if [[ -z $(swapon --show --noheadings) && $(findmnt -no FSTYPE /) == @(ext4|xfs) ]]; then
+  # The rule of t3os: 32 GB or the RAM, but at most an eighth of the disk.
+  swap=$((ram > 32 ? ram : 32))
+  ((swap <= disk / 8)) || swap=$((disk / 8))
+  ((free - swap >= 20)) || swap=$((free - 20))
+fi
+
+open=$(ss -Hltun | awk '$5 !~ /^(127\.|\[::1\])/ { n = split($5, a, ":"); print $1 "/" a[n] }' | sort -u |
+  grep -vE "^tcp/($(IFS='|'; echo "${ports[*]}"))\$|^udp/(68|546|5353|41641)\$" | paste -sd' ' || true)
+
+cat <<EOF
+
+t3os $VERSION on this server
+  User for agents:   $user$( ((new_user)) && echo " (new, with root's SSH keys)")
+  Host name:         $hostname
+  SSH:               keys only, port ${ports[*]}
+  Firewall:          the internet reaches only SSH and Tailscale. ufw is turned off
+  Swap:              $( ((swap > 0)) && echo "a new $swap GB file" || echo "stays as it is")
+  Kernel:            $( ((kernel)) && echo "Linux 7.3 from Ubuntu 26.10" || echo "Ubuntu's own")
+  Memory and disk:   $ram GB RAM, $free of $disk GB free
+
+What you should know:
+  - Agents get full control: $user can use sudo without a password.
+  - snapd and all snaps are removed. All packages are updated.
+  - Password login over SSH ends. It still works on the provider's VNC console.
+  - The server reboots at the end. There is no uninstall.
+EOF
+[[ -z $open ]] || printf '  - These open ports will be closed to the internet: %s\n' "$open"
+echo
+((check == 0)) || { echo "Only checked. Nothing was changed."; exit 0; }
+if ((yes == 0)); then
+  { read -rp "Type yes to install: " answer </dev/tty; } 2>/dev/null || fail "there is no terminal to ask you. Use --yes"
+  [[ $answer == yes ]] || fail "you did not type yes. Nothing was changed"
+fi
+
+# ------------------------------------------------------------- get the release
+
+say "Installing what the first steps need"
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
+apt=(apt-get -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
+"${apt[@]}" update
+# The Ubuntu Server ISO has these. The small image of a provider may not.
+"${apt[@]}" install ca-certificates curl nftables chrony iproute2 iputils-ping pciutils e2fsprogs kbd python3 \
+  sudo dbus-user-session needrestart unattended-upgrades networkd-dispatcher tar rsync zstd strace linux-perf less nano lsof
+
+say "Downloading t3os $VERSION"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+curl -fsSL --retry 5 --retry-all-errors -o "$work/t3os.tar.gz" "$URL"
+echo "$SHA256  $work/t3os.tar.gz" | sha256sum -c --quiet || fail "the download has the wrong checksum"
+tar xzf "$work/t3os.tar.gz" -C "$work" --no-same-owner
+t=$work/t3os
+root=$t/stick/root
+
+# --------------------------------------------------------- changes for a server
+
+# Fails when the release does not have the text, so a change can never be lost silently.
+edit() { # <file> <text that must be there> <sed expression>
+  grep -qF -- "$2" "$1" || fail "t3os changed ${1#"$t"/}. This script does not fit it"
+  sed -i "$3" "$1"
+}
+# The server keeps all of its own SSH host keys.
+edit "$root/etc/ssh/sshd_config.d/00-t3os.conf" 'HostKey ' '/^HostKey /d; /^# The build.s host key/d'
+# A provider can pause a VM for longer than 30 s. The watchdog would then reset it.
+edit "$root/etc/systemd/system.conf.d/90-t3os.conf" 'RuntimeWatchdogSec' '/WatchdogSec/d; /^# Reboot the box/d'
+edit "$root/etc/t3os/firewall.nft" 'elements = { 22 } }' "s/elements = { 22 } }/elements = { $(IFS=,; echo "${ports[*]}") } }/"
+edit "$root/etc/t3os/AGENTS.md" 'on the computer that they used for the setup' 's/ on the computer that they used for the setup/ on this server/'
+cat >>"$root/etc/t3os/AGENTS.md" <<EOF
+- This is a rented server (VPS). t3os was put on a running Ubuntu with \`t3os-vps\`, not with its installer. So there is no LVM, \`/home\` is on the root disk, and there is no Wi-Fi and no hardware watchdog. This is not a fault.
+- Do not change \`/etc/netplan\`, the SSH settings or the firewall without a yes from your user. A mistake there locks everybody out.
+EOF
+# Some providers start the kernel without GRUB. First boot would then try again forever.
+edit "$root/usr/local/sbin/t3os-firstboot" '  update-grub' 's/^  update-grub$/  ! command -v update-grub >\/dev\/null || update-grub/'
+if ((kernel == 0)); then
+  # linux-base is always installed, so first boot installs nothing here.
+  edit "$root/usr/local/lib/t3os/packages.sh" 'kernel_package=linux-image' 's/^kernel_package=.*/kernel_package=linux-base/'
+  rm "$root/etc/apt/sources.list.d/t3os-kernel.sources" "$root/etc/apt/preferences.d/t3os-kernel" \
+    "$root/etc/apt/apt.conf.d/52t3os-kernel"
+fi
+
+# What build.sh adds to root/.
+share=$root/usr/local/share/t3os
+mkdir -p "$share/guide"
+cp "$t/stick/install-linux-user.sh" "$share/"
+cp "$t/bin/t3os-doctor" "$root/usr/local/bin/"
+while read -r _ file _; do
+  file=${file%%#*}
+  mkdir -p "$share/guide/$(dirname "$file")"
+  cp "$t/$file" "$share/guide/$file"
+done < <(echo "- docs/guide.txt" && grep -v '^#' "$t/docs/guide.txt")
+chmod -R u=rwX,go=rX "$t"
+chmod 755 "$root"/usr/local/{bin,sbin}/* "$root"/usr/local/lib/t3os/{console,panel,release} \
+  "$root/etc/networkd-dispatcher/routable.d/50-t3os-wifi-powersave" "$root/etc/update-motd.d/01-t3os"
+
+# ----------------------------------------------------------- the user, and swap
+
+say "Preparing the user $user"
+if ((new_user)); then
+  id "$user" &>/dev/null || adduser --disabled-password --gecos "" "$user"
+  home=$(getent passwd "$user" | cut -d: -f6)
+  install -d -m 700 -o "$user" -g "$user" "$home/.ssh"
+  install -m 600 -o "$user" -g "$user" "$keys" "$home/.ssh/authorized_keys"
+fi
+home=$(getent passwd "$user" | cut -d: -f6)
+[[ $home == /home/$user ]] || fail "t3os needs the home folder /home/$user, and $user has $home"
+usermod -aG sudo "$user"
+usermod -s /bin/bash "$user"
+[[ -e $home/.bashrc ]] || install -m 644 -o "$user" -g "$user" /etc/skel/.bashrc "$home/.bashrc"
+echo "$user ALL=(ALL) NOPASSWD:ALL" >"$work/sudoers"
+visudo -cqf "$work/sudoers"
+install -m 440 "$work/sudoers" /etc/sudoers.d/90-t3os
+
+if ((swap > 0)) && [[ ! -e /swapfile ]]; then
+  say "Making $swap GB of swap"
+  fallocate -l "${swap}G" /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile >/dev/null
+  if swapon /swapfile; then
+    echo '/swapfile none swap sw 0 0' >>/etc/fstab
+  else
+    warn "swap does not work here. Going on without it"
+    rm -f /swapfile
+  fi
+fi
+
+# ----------------------------------------------------------------- copy it in
+
+say "Copying the t3os files"
+mkdir -p "$STATE"
+if [[ ! -e $STATE/before-t3os.tar.gz ]]; then
+  # Your versions of the files that this replaces.
+  (cd "$root" && find . -type f -printf '%P\n') | while read -r f; do [[ ! -e /$f ]] || echo "$f"; done >"$work/replaced"
+  tar czf "$work/before.tar.gz" -C / -T "$work/replaced"
+  mv "$work/before.tar.gz" "$STATE/before-t3os.tar.gz"
+fi
+cp -R --no-preserve=ownership "$root/." /
+rm -rf "$SRC"
+mkdir -p "$SRC"
+cp -R --no-preserve=ownership "$t/stick" "$t/bin" "$SRC/"
+[[ $(readlink -f "$0") == "$SELF" ]] || install -m 755 "$0" "$SELF"
+
+build=vps-$(date -u +%Y%m%d-%H%M%S)
+echo "$build" >/etc/t3os/build-id
+cat >/etc/t3os/settings <<EOF
+T3OS_USER=$user
+T3OS_HOSTNAME=$hostname
+T3OS_HOSTNAME_PREFIX=t3os
+T3CODE_CHANNEL=stable
+T3OS_INSTALL_PING=0
+T3OS_LOCK_PASSWORD=0
+EOF
+if [[ ! -e $STATE/history.jsonl ]]; then
+  commit=$(sed -n 's/^commit=//p' "$t/VERSION")
+  printf '{"time":"%s","kind":"install","version":"%s","stage":"alpha","commit":"%s","modified":true,"build":"%s","by":"t3os-vps"}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$VERSION" "$commit" "$build" >"$STATE/history.jsonl"
+fi
+touch "$STATE/storage.done" # its storage step needs the disk layout of the installer
+
+cat >/etc/systemd/system/t3os-vps-finish.service <<EOF
+[Unit]
+Description=t3os on a VPS: set up the agent screens after first boot
+Wants=network-online.target
+After=network-online.target user@$(id -u "$user").service
+ConditionPathExists=$STATE/done
+ConditionPathExists=!$STATE/vps-finished
+StartLimitIntervalSec=1h
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+ExecStart=$SELF finish
+TimeoutStartSec=20min
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# ------------------------------------------------------- firewall, SSH, services
+
+say "Turning on the firewall and key-only SSH"
+nft -c -f /etc/t3os/firewall.nft || fail "the firewall rules do not load here. SSH and ufw are unchanged"
+systemctl daemon-reload
+systemctl enable t3os-firewall.service
+systemctl restart t3os-firewall.service
+if command -v ufw >/dev/null; then ufw --force disable; fi
+sshd -t || { rm -f /etc/ssh/sshd_config.d/00-t3os.conf; fail "sshd refuses the new settings. They were removed"; }
+systemctl try-reload-or-restart ssh.service || true
+
+# wifi and hw-watchdog-load stay off. They are for PCs.
+systemctl enable t3os-firstboot.service t3os-vps-finish.service net-watchdog.timer chrony-wait.service \
+  cpu-performance.service t3os-kernel-check.service
+systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+systemctl mask tmp.mount # from the next start, /tmp is on the disk and not in RAM
+/usr/local/lib/t3os/console "first boot pending"
+sync
+
+say "Starting t3os's own setup. It takes 10 to 30 minutes and ends with a reboot"
+systemctl start --no-block t3os-firstboot.service
+cat <<EOF
+It runs in the background, so you can disconnect at any time. After the reboot:
+  ssh $user@<this server>
+  sudo t3os-vps status
+EOF
+[[ ! -t 1 ]] || { echo "Following the log. Ctrl+C stops only this view."; exec journalctl -n 0 -o cat -fu t3os-firstboot.service; }
