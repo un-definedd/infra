@@ -1,0 +1,39 @@
+- name: Look for T3 Code on the login PATH
+  ansible.builtin.command: which t3
+  register: bootstrap_t3
+  changed_when: false
+  failed_when: bootstrap_t3.rc not in [0, 1]
+
+- name: Install T3 Code only when absent
+  when: bootstrap_t3.rc == 1
+  block:
+    - name: Create a release directory
+      ansible.builtin.file:
+        path: "{{ bootstrap_t3_dir }}"
+        state: directory
+
+    - name: Download the verified Linux bundle
+      ansible.builtin.get_url:
+        url: "https://github.com/pingdotgg/t3code/releases/download/v{{ bootstrap_t3_version }}/t3-{{ bootstrap_t3_version }}-linux-{{ bootstrap_arch }}.tar.gz"
+        checksum: "sha256:{{ bootstrap_t3_sha256[bootstrap_arch] }}"
+        dest: "{{ bootstrap_t3_dir }}/release.tar.gz"
+        mode: '0600'
+        timeout: 120
+
+    - name: Unpack the bundled client and server together
+      ansible.builtin.unarchive:
+        remote_src: true
+        src: "{{ bootstrap_t3_dir }}/release.tar.gz"
+        dest: "{{ bootstrap_t3_dir }}"
+
+    - name: Link the T3 CLI
+      ansible.builtin.file:
+        src: "{{ bootstrap_t3_dir }}/t3-linux-{{ bootstrap_arch }}/t3"
+        path: ~/.local/bin/t3
+        state: link
+        follow: false
+
+    - name: Remove the downloaded archive
+      ansible.builtin.file:
+        path: "{{ bootstrap_t3_dir }}/release.tar.gz"
+        state: absent

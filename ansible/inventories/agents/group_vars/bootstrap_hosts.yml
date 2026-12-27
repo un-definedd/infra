@@ -1,0 +1,13 @@
+# Defaults for fresh Linux machines. Existing hosts keep their own tool policy.
+agent_bootstrap_t3code: true
+agent_manage_t3code: "{{ agent_bootstrap_t3code }}"
+agent_extra_commands: "{{ ['agent-browser'] + (['t3'] if agent_bootstrap_t3code else []) }}"
+agent_install_claude_plugins: true
+agent_provider_packages:
+  claude: claude@2.1.358
+  codex: codex@0.180.0
+  agy: antigravity-cli@1.6.4
+agent_mise_packages: >-
+  {{ agent_provider_packages | dict2items
+     | selectattr('key', 'in', providers | map('extract', agent_commands) | list)
+     | items2dict | combine({'agent-browser': 'agent-browser@0.45.1'}) }}

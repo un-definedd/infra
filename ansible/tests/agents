@@ -1,0 +1,269 @@
+#!/usr/bin/env bash
+# Run isolated apply and audit checks, without connecting to any inventory machine.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export UV_CACHE_DIR="${UV_CACHE_DIR:-$(uv cache dir)}"
+export HOME="$tmp/user" XDG_CONFIG_HOME="$tmp/config"
+export ANSIBLE_VAULT_PASSWORD_FILE="$tmp/does-not-exist"
+mkdir -p "$tmp/project/inventories/agents" "$tmp/provisioning" "$HOME"
+cp -r run site.yml patch.yml agents.yml skills-lock.yml ansible.cfg library module_utils "$tmp/project/"
+cp -r inventories/agents/group_vars "$tmp/project/inventories/agents/"
+cp -r ../provisioning/cloud-init "$tmp/provisioning/"
+# Only the agent roles execute. Stub home roles to avoid requiring third-party collections.
+for role in roles/*; do
+  mkdir -p "$tmp/project/$role/tasks"
+  echo '[]' > "$tmp/project/$role/tasks/main.yml"
+done
+cp -r roles/agent_* roles/t3code "$tmp/project/roles/"
+cd "$tmp/project"
+cat > inventories/agents/hosts.yml <<'YAML'
+agent_hosts:
+  hosts:
+    fixture:
+      ansible_connection: local
+      agent_mise_packages: {demo: demo@1.0}
+      agent_manage_t3code: true
+      agent_install_claude_plugins: true
+    minimal:
+      ansible_connection: local
+      agent_providers: [codex]
+  children:
+    bootstrap_hosts:
+      hosts: {}
+YAML
+
+# Cloud-init renderer validates arguments and produces valid #cloud-config YAML.
+core=$(awk -F'"' '/^readonly CORE=/ { print $2 }' run)
+ssh-keygen -q -t ed25519 -N '' -C 'test-comment-stripped' -f "$tmp/testkey"
+./run agents cloud-init --user coder --key "$tmp/testkey.pub" > "$tmp/user-data.yaml"
+uv run --no-project --with "$core" python - "$tmp/user-data.yaml" <<'PY'
+import pathlib, sys, yaml
+text = pathlib.Path(sys.argv[1]).read_text()
+assert text.startswith("#cloud-config\n")
+assert "test-comment-stripped" not in text
+doc = yaml.safe_load(text)
+assert doc["users"][1]["name"] == "coder"
+assert doc["users"][1]["lock_passwd"] is True
+assert len(doc["users"][1]["ssh_authorized_keys"]) == 1
+assert "python3" in doc["packages"] and "dbus-user-session" in doc["packages"]
+assert ["loginctl", "enable-linger", "coder"] in doc["runcmd"]
+PY
+if ./run agents cloud-init --user root --key "$tmp/testkey.pub" >/dev/null 2>&1; then
+  echo 'Unexpectedly accepted root user in cloud-init' >&2
+  exit 1
+fi
+echo 'not-a-key' > "$tmp/bad.pub"
+if ./run agents cloud-init --key "$tmp/bad.pub" >/dev/null 2>&1; then
+  echo 'Unexpectedly accepted invalid SSH key in cloud-init' >&2
+  exit 1
+fi
+
+# Bootstrap requires exactly one --limit alias enrolled in bootstrap_hosts.
+if ./run agents bootstrap >/dev/null 2>&1; then
+  echo 'Unexpectedly allowed bootstrap without --limit' >&2
+  exit 1
+fi
+if ./run agents bootstrap --limit fixture > "$tmp/expected-error" 2>&1; then
+  echo 'Unexpectedly allowed bootstrap for non-bootstrap host' >&2
+  exit 1
+fi
+grep -q 'bootstrap_hosts' "$tmp/expected-error"
+
+# Even if both inventory sources are selected, no play crosses the boundary.
+mkdir -p inventories/home
+cat > inventories/home/hosts.yml <<'YAML'
+home_hosts:
+  children:
+    dns: {hosts: {house: {}}}
+    monitoring: {hosts: {house: {}}}
+    proxy: {hosts: {house: {}}}
+    pi_apps: {hosts: {house: {}}}
+    remote_access: {hosts: {house: {}}}
+YAML
+./run agents audit --list-hosts -i inventories/home/hosts.yml > "$tmp/targets"
+grep -qw fixture "$tmp/targets"
+if grep -qw house "$tmp/targets"; then exit 1; fi
+core=$(awk -F'"' '/^readonly CORE=/ { print $2 }' run)
+for play in site.yml patch.yml; do
+  env -u ANSIBLE_VAULT_PASSWORD_FILE PYTHONWARNINGS=ignore::UserWarning uvx --from "$core" \
+    ansible-playbook "$play" --list-hosts -i inventories/home/hosts.yml -i inventories/agents/hosts.yml > "$tmp/targets"
+  grep -qw house "$tmp/targets"
+  if grep -Eq 'fixture|minimal' "$tmp/targets"; then exit 1; fi
+done
+
+dot="$HOME/.dotfiles/home"
+mkdir -p "$dot"/{.chezmoidata,.chezmoitemplates/personal,dot_agents/skills/local,dot_claude/skills}
+cat > "$dot/.chezmoitemplates/personal/agents.yaml" <<'YAML'
+agents:
+  claude:
+    model: first
+    theme: dark
+    autoMemoryEnabled: true
+    awaySummaryEnabled: false
+    cleanupPeriodDays: 185
+    modelSettings: {first: {effortLevel: medium}}
+    statusLine: {type: command, command: "echo ok"}
+    env: {DONT_COPY: test-sentinel}
+    enabledPlugins: {demo@claude-plugins-official: true, other@custom: true}
+  codex:
+    model: first
+    model_reasoning_effort: medium
+    history: {persistence: save-all}
+  antigravity:
+    historySize: -1
+YAML
+cat > "$dot/.chezmoidata/skills.yaml" <<'YAML'
+skills:
+  - {skills: [external]}
+  - {skills: [work-only], context: work}
+skillLinks:
+  personal: [.claude/skills, .gemini/config/skills]
+YAML
+mkdir -p "$HOME/.agents/skills/external"
+echo hello > "$HOME/.agents/skills/external/SKILL.md"
+echo own > "$dot/dot_agents/skills/local/SKILL.md"
+echo ../../.agents/skills/local > "$dot/dot_claude/skills/symlink_local"
+./run agents lock
+# Separate the simulated controller's installed sources from the target.
+mv "$HOME/.agents/skills" "$tmp/source"
+rmdir "$HOME/.agents"
+run_profile() {
+  ./run agents "$1" --limit "$2" -e "agent_skill_source=$tmp/source" "${@:3}" > "$tmp/report" || {
+    cat "$tmp/report"
+    return 1
+  }
+  if grep -q test-sentinel "$tmp/report"; then
+    echo 'Configuration value leaked into the report' >&2
+    exit 1
+  fi
+}
+
+cat > "$dot/.chezmoidata/t3.yaml" <<'YAML'
+t3:
+  server: {idleCompaction: onReturn, snoozeLimitedThreads: true, autoResumeLimitedThreads: true}
+YAML
+run_profile apply minimal
+test ! -e "$HOME/.t3"
+test -f "$HOME/.codex/config.toml"
+test -f "$HOME/.agents/skills/external/SKILL.md"
+test ! -e "$HOME/.claude"
+test ! -e "$HOME/.gemini"
+test ! -e "$HOME/.agents/skills/work-only"
+mv "$HOME" "$tmp/minimal"
+mkdir -p "$HOME"/{.codex,.claude}
+mv "$tmp/minimal/.dotfiles" "$HOME/"
+cat > "$HOME/.codex/config.toml" <<'TOML'
+# preserve comments
+[mcp_servers.desktop]
+command = "test-sentinel"
+TOML
+echo '{"theme":"light","env":{"PRIVATE":"test-sentinel"}}' > "$HOME/.claude/settings.json"
+mkdir -p "$tmp/bin" "$HOME/.t3/userdata"
+echo '{"providerInstances":{"existing":{"driver":"codex"}},"idleCompaction":"never"}' > "$HOME/.t3/userdata/settings.json"
+cat > "$tmp/bin/mise" <<'SH'
+#!/usr/bin/env bash
+set -eu
+bin="$HOME/.local/share/mise/installs/demo/1.0/demo"
+case "$1" in
+  which) [[ -f $bin ]] || { echo "demo is not installed" >&2; exit 1; }; echo "$bin" ;;
+  install) mkdir -p "$(dirname "$bin")"; touch "$bin"; chmod +x "$bin" ;;
+  *) exit 1 ;;
+esac
+SH
+cat > "$tmp/bin/claude" <<'SH'
+#!/usr/bin/env bash
+set -eu
+case "$2" in
+  list) if [[ -f "$HOME/plugin" ]]; then echo '[{"id":"demo@claude-plugins-official"}]'; else echo '[]'; fi ;;
+  install) [[ "$3" == demo@claude-plugins-official ]]; touch "$HOME/plugin" ;;
+  *) exit 1 ;;
+esac
+SH
+chmod +x "$tmp/bin/"*
+export PATH="$tmp/bin:$HOME/.local/bin:$PATH"
+run_profile audit fixture --diff
+test ! -e "$HOME/.local/bin/demo"
+test ! -e "$HOME/plugin"
+test ! -e "$HOME/.agents"
+test ! -e "$HOME/.gemini"
+test ! -e "$HOME/.local/state/agent-profile"
+grep -q 'claude.theme' "$tmp/report"
+run_profile apply fixture --diff
+test -x "$HOME/.local/bin/demo"
+test -f "$HOME/plugin"
+test -f "$HOME/.claude/skills/local/SKILL.md"
+test -f "$HOME/.gemini/config/skills/external/SKILL.md"
+test ! -e "$HOME/.gemini/config/skills/local"
+test -f "$HOME"/.local/state/agent-profile/backup-*/.codex/config.toml
+python3 - <<'PY'
+import json, pathlib, tomllib
+home = pathlib.Path.home()
+server = json.loads((home/'.t3/userdata/settings.json').read_text())
+assert server['idleCompaction']=='never' and server['autoResumeLimitedThreads'] is True
+assert server['providerInstances']['existing']=={'driver':'codex'}
+assert server['providerInstances']['antigravity']['enabled'] is True
+claude = json.loads((home/'.claude/settings.json').read_text())
+assert claude['theme'] == 'light' and claude['env'] == {'PRIVATE':'test-sentinel'}
+assert claude['model']=='first' and claude['awaySummaryEnabled'] is False
+raw = (home/'.codex/config.toml').read_text()
+assert '# preserve comments' in raw
+codex = tomllib.loads(raw)
+assert codex['mcp_servers']['desktop']['command']=='test-sentinel'
+assert codex['history']['persistence']=='save-all'
+assert json.loads((home/'.gemini/antigravity-cli/settings.json').read_text())['historySize']==-1
+PY
+run_profile apply fixture
+grep -q 'changed=0' "$tmp/report"
+sed -i 's/model: first$/model: second/;s/{first:/{second:/' "$dot/.chezmoitemplates/personal/agents.yaml"
+echo updated > "$tmp/source/external/SKILL.md"
+if run_profile audit fixture --tags skills > "$tmp/expected-error" 2>&1; then
+  echo 'Unexpectedly accepted an unreviewed change' >&2
+  exit 1
+fi
+grep -q 'Review changed skill sources' "$tmp/expected-error"
+./run agents lock -e "agent_skill_source=$tmp/source"
+run_profile apply fixture
+grep -q 'second' "$HOME/.codex/config.toml"
+grep -q 'second' "$HOME/.claude/settings.json"
+grep -q 'updated' "$HOME/.claude/skills/external/SKILL.md"
+echo edited > "$HOME/.agents/skills/external/SKILL.md"
+run_profile apply fixture
+grep -q 'edited' "$HOME/.agents/skills/external/SKILL.md"
+grep -q 'external' "$tmp/report"
+sed -i 's/model = "second"/model = "local"/' "$HOME/.codex/config.toml"
+run_profile apply fixture --tags settings
+grep -q 'edited managed block' "$tmp/report"
+grep -q 'model = "local"' "$HOME/.codex/config.toml"
+echo 'invalid json' > "$HOME/.claude/settings.json"
+if run_profile apply fixture --tags settings > "$tmp/expected-error" 2>&1; then
+  echo 'Unexpectedly accepted invalid JSON' >&2
+  exit 1
+fi
+grep -q 'invalid json' "$HOME/.claude/settings.json"
+ln -sfn /bin/true "$HOME/.local/bin/demo"
+if run_profile apply fixture --tags tools > "$tmp/expected-error" 2>&1; then
+  echo 'Unexpectedly replaced a local tool' >&2
+  exit 1
+fi
+test "$(readlink "$HOME/.local/bin/demo")" = /bin/true
+
+# Verify local.yml inventory merging and agent_bootstrap pre-tasks without network.
+mkdir -p "$HOME/.local/bin"
+cat > inventories/agents/local.yml <<YAML
+bootstrap_hosts:
+  hosts:
+    fresh:
+      ansible_connection: local
+      agent_providers: [codex]
+      agent_bootstrap_t3code: false
+      agent_mise_packages: {}
+      agent_extra_commands: []
+      agent_skill_source: "$tmp/source"
+YAML
+./run agents bootstrap --limit fresh > "$tmp/bootstrap-report"
+grep -q 'failed=0' "$tmp/bootstrap-report"
+./run agents bootstrap --limit fresh > "$tmp/bootstrap-report"
+grep -q 'changed=0' "$tmp/bootstrap-report"
+echo "Agent checks passed"

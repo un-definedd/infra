@@ -1,7 +1,23 @@
 # Ansible
 
-Sets up a Debian or Raspberry Pi OS machine from scratch, and keeps it that way.
-The only thing needed on your laptop is [uv](https://docs.astral.sh/uv/).
+Run these commands inside this directory with [uv](https://docs.astral.sh/uv/).
+The runner pins Ansible Core. Choose the inventory by command.
+
+| Command | Targets | Credentials |
+|---|---|---|
+| `./run site.yml` | Home machines and their service groups | SSH, sudo, home Vault for service plays |
+| `./run patch.yml` | Home machines | SSH and sudo |
+| `./run agents cloud-init` | Local stdout (`#cloud-config`) | Public SSH key on the controller |
+| `./run agents bootstrap --limit <host>` | One host in `bootstrap_hosts` ([Agent hosts](agents.md#bootstrap-a-new-linux-host)) | SSH as the user running the agents |
+| `./run agents audit` or `./run agents apply` | [Agent hosts](agents.md) | SSH as the user running the agents |
+
+The inventories have independent variables. Keep each host in one inventory.
+The default for direct ansible-playbook commands is the home inventory.
+Use `--list-hosts` before extending a play to new machines.
+
+## Home setup
+
+Sets up Debian or Raspberry Pi OS machines and keeps them configured.
 
 ```bash
 ./run set-key                        # once per machine you deploy from
@@ -51,14 +67,14 @@ The only thing to keep is the key, in Bitwarden.
 Pi-hole itself is upgraded by hand: read the release notes, then
 `sudo pihole-backup && sudo pihole -up`.
 
-## Add a machine
+## Add a home machine
 
 1. Install Debian or Raspberry Pi OS with SSH and a sudo user, and give it a
    fixed address on the router.
-2. Add it to `inventory.yml` under the groups it needs. A machine in no group
-   still gets `base`, `ssh` and `firewall`.
-3. Create `host_vars/<name>.yml` only for what differs from the defaults, such
-   as `ssh_port`. Everything DNS machines share is in `group_vars/dns.yml`.
+2. Add it to [inventories/home/hosts.yml](inventories/home/hosts.yml) under the groups it needs.
+   For only `base`, `ssh` and `firewall`, use a `hosts` entry directly under `home_hosts`.
+3. Create `inventories/home/host_vars/<name>.yml` only for what differs from the defaults, such
+   as `ssh_port`. Everything DNS machines share is in `inventories/home/group_vars/dns.yml`.
 4. If `ssh_port` is not 22, the first run has to connect on the old port:
    `./run site.yml --limit <name> -e ansible_port=22`
 
@@ -76,7 +92,7 @@ ssh -o PasswordAuthentication=no pi true && echo key works
 
 ## Who can log in
 
-`ssh_authorized_keys` in `group_vars/all.yml` lists the public keys every machine
+`ssh_authorized_keys` in `inventories/home/group_vars/home_hosts.yml` lists the public keys every home machine
 accepts. The private halves stay in Bitwarden, or on the machine they belong to.
 Add a line and run `./run site.yml --tags ssh`. To remove a key, set
 `state: absent` on it and run the same command before deleting the line.
@@ -103,4 +119,4 @@ and turn off key expiry for that machine.
 
 Machines in `proxy` run a small Caddy for their own pages, listed as
 `caddy_sites` in `host_vars`. Each name also needs a line in `pihole_hosts`
-(`group_vars/dns.yml`). `cctv` is the NVR, passed on by the Pi. The server keeps its own Caddy, in [`stacks/server/caddy/`](../stacks/server/caddy).
+(`inventories/home/group_vars/dns.yml`). `cctv` is the NVR, passed on by the Pi. The server keeps its own Caddy, in [`stacks/server/caddy/`](../stacks/server/caddy).
