@@ -10,6 +10,7 @@ The runner pins Ansible Core. Choose the inventory by command.
 | `./run agents cloud-init` | Local stdout (`#cloud-config`) | Public SSH key on the controller |
 | `./run agents bootstrap --limit <host>` | One host in `bootstrap_hosts` ([Agent hosts](agents.md#bootstrap-a-new-linux-host)) | SSH as the user running the agents |
 | `./run agents audit` or `./run agents apply` | [Agent hosts](agents.md) | SSH as the user running the agents |
+| `./audit/install-sync <host>` | One [agent host](agents.md#automatic-synchronization) | SSH and sudo |
 | `./run agents report` | [Agent hosts](agents.md#drift-monitoring) (local report) | SSH to agent hosts |
 
 The inventories have independent variables. Keep each host in one inventory.

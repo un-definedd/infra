@@ -46,6 +46,27 @@
   changed_when: false
   failed_when: mise_after.rc != 0 and not ansible_check_mode
 
+- name: Run each selected binary before exposing it
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import subprocess, sys
+        # Tools disagree on the exit code of --version. Only a binary that cannot run fails.
+        try:
+            rc = subprocess.run([sys.argv[1], '--version'], stdin=subprocess.DEVNULL,
+                                capture_output=True, timeout=30).returncode
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            sys.exit(f"{sys.argv[1]} does not run: {type(exc).__name__}")
+        if rc < 0 or rc in (126, 127):
+            sys.exit(f"{sys.argv[1]} does not run: exit {rc}")
+      - "{{ item.stdout }}"
+  loop: "{{ mise_after.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  changed_when: false
+
 - name: Create the user bin directory
   ansible.builtin.file:
     path: ~/.local/bin

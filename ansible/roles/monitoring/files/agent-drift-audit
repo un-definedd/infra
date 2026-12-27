@@ -5,7 +5,11 @@ import subprocess
 import sys
 import time
 
-FIELDS = ('reachable', 'failed', 'drift', 'changed_tasks', 'missing_commands', 'local_overrides')
+FIELDS = tuple('audit_' + name for name in (
+    'reachable', 'failed', 'drift', 'changed_tasks', 'missing_commands', 'local_overrides'))
+# Present only on hosts that synchronize themselves.
+SYNC = ('sync_failed', 'sync_rolled_back', 'sync_age_seconds')
+FLAGS = (*FIELDS[:3], *SYNC[:2])
 
 
 def collect(host):
@@ -20,16 +24,16 @@ def collect(host):
         for line in result.stdout.decode().splitlines():
             if line.startswith(('#', 'agent_audit_timestamp_seconds ', 'agent_audit_hosts_total ')):
                 continue
-            match = re.fullmatch(r'agent_audit_([a-z_]+)\{host="' + re.escape(host) + r'"\} ([0-9]{1,9})', line)
+            match = re.fullmatch(r'agent_([a-z_]+)\{host="' + re.escape(host) + r'"\} ([0-9]{1,9})', line)
             if not match or match[1] in counters:
                 raise ValueError('invalid sample')
             counters[match[1]] = int(match[2])
-        if set(counters) != set(FIELDS) or any(counters[k] > 1 for k in FIELDS[:3]):
+        if set(counters) not in (set(FIELDS), {*FIELDS, *SYNC}) or any(counters.get(k, 0) > 1 for k in FLAGS):
             raise ValueError('incomplete counters')
         return counters
     except (ValueError, subprocess.TimeoutExpired) as exc:
         print(f'{host}: {type(exc).__name__}', file=sys.stderr)
-        return dict(dict.fromkeys(FIELDS, 0), reachable=1, failed=1)
+        return dict(dict.fromkeys(FIELDS, 0), audit_reachable=1, audit_failed=1)
 
 
 if __name__ == '__main__':
@@ -39,6 +43,6 @@ if __name__ == '__main__':
         raise SystemExit('Expected unique host aliases')
     for host in hosts:
         for field, value in collect(host).items():
-            print(f'agent_audit_{field}{{host="{host}"}} {value}')
+            print(f'agent_{field}{{host="{host}"}} {value}')
     print(f'agent_audit_hosts_total {len(hosts)}')
     print(f'agent_audit_timestamp_seconds {int(time.time())}')

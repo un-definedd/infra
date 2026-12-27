@@ -196,7 +196,7 @@ set -eu
 bin="$HOME/.local/share/mise/installs/demo/1.0/demo"
 case "$1" in
   which) [[ -f $bin ]] || { echo "demo is not installed" >&2; exit 1; }; echo "$bin" ;;
-  install) mkdir -p "$(dirname "$bin")"; touch "$bin"; chmod +x "$bin" ;;
+  install) mkdir -p "$(dirname "$bin")"; printf '#!/bin/sh\nexit 2\n' > "$bin"; chmod +x "$bin" ;;
   *) exit 1 ;;
 esac
 SH

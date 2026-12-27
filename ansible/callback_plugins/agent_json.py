@@ -22,7 +22,7 @@ class CallbackModule(CallbackBase):
             {"task": {"name": task.get_name()}, "hosts": {}}
         )
 
-    def _record(self, result):
+    def _record(self, result, failed=False):
         if not self.results:
             self.results.append({"play": {"name": ""}, "tasks": []})
         if not self.results[-1]["tasks"]:
@@ -39,13 +39,15 @@ class CallbackModule(CallbackBase):
         for key in ("report", "changed", "failed", "unreachable"):
             if key in res:
                 kept[key] = res[key]
+        if failed:
+            kept["failed"] = True
         self.results[-1]["tasks"][-1]["hosts"][host] = kept
 
     def v2_runner_on_ok(self, result):
         self._record(result)
 
     def v2_runner_on_failed(self, result, ignore_errors=False):
-        self._record(result)
+        self._record(result, failed=not ignore_errors)
 
     def v2_runner_on_unreachable(self, result):
         self._record(result)

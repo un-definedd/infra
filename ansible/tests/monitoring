@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run probe and heartbeat tests without SSH, network access or notifications."""
+import json
 from pathlib import Path
 import runpy
 import subprocess
@@ -20,19 +21,74 @@ with tempfile.TemporaryDirectory() as tmp:
 
 probe = runpy.run_path(str(base / 'roles/monitoring/files/agent-drift-audit'))
 def sample(name):
-    return (f'agent_audit_{name}{{host="demo"}} {int(name == "reachable")}\n').encode()
+    return (f'agent_{name}{{host="demo"}} {int(name == "audit_reachable")}\n').encode()
 
 valid = b''.join(map(sample, probe['FIELDS']))
+synced = b''.join(map(sample, probe['SYNC']))
 for payload, rc, result in [
     (valid, 0, (1, 0)),
     (valid, 255, (0, 0)),
     (valid, 1, (1, 1)),
-    (valid + sample('drift'), 0, (1, 1)),
+    (valid + sample('audit_drift'), 0, (1, 1)),
     (valid.replace(b'demo', b'other'), 0, (1, 1)),
-    (sample('reachable'), 0, (1, 1)),
+    (sample('audit_reachable'), 0, (1, 1)),
     (valid + b'other_metric 1', 0, (1, 1)),
+    (valid + synced, 0, (1, 0)),
+    (valid + sample('sync_failed'), 0, (1, 1)),
 ]:
     with patch('subprocess.run', return_value=subprocess.CompletedProcess([], rc, payload)):
         report = probe['collect']('demo')
-    assert (report['reachable'], report['failed']) == result
-print('Collector and heartbeat checks passed')
+    assert (report['audit_reachable'], report['audit_failed']) == result
+
+# A status that is missing or damaged must look failed and stale, never healthy.
+report = runpy.run_path(str(base / 'audit/report'))['sync_metrics']
+with tempfile.TemporaryDirectory() as tmp:
+    status = Path(tmp) / 'status.json'
+    assert report('demo', status, 100)[2].endswith(' 999999999')
+    status.write_text('{}')
+    assert report('demo', status, 100)[0] == 'agent_sync_failed{host="demo"} 1'
+    status.write_text('{"failed": true, "rolled_back": true, "finished": 40}')
+    lines = '\n'.join(report('demo', status, 100)).encode()
+    assert lines.endswith(b' 60')
+    with patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, valid + lines)):
+        assert probe['collect']('demo')['sync_rolled_back'] == 1
+
+# Synchronization against a model host. 'bad' breaks partway, 'stuck' never settles.
+sync = runpy.run_path(str(base / 'audit/sync'))['sync']
+with tempfile.TemporaryDirectory() as tmp:
+    state, live, plays = Path(tmp), ['none'], []
+
+    def play(root, check):
+        name = (root / 'marker').read_text()
+        plays.append((name, check))
+        if not check:
+            live[0] = name
+            if name == 'bad':
+                raise ValueError('broken install')
+        return {'changed_tasks': int(live[0] != name or name == 'stuck'), 'missing_commands': 0}
+
+    def run(revision):
+        def fetch(root):
+            if revision is None:
+                raise subprocess.CalledProcessError(128, 'git')
+            (root / 'marker').write_text(revision)
+            return revision
+        plays.clear()
+        result = sync(state, fetch, play)
+        (state / 'status.json').write_text(json.dumps(result))
+        return result['failed'], result['rolled_back']
+
+    assert run('bad') == (True, False)  # Nothing to return to yet.
+    assert run('v1') == (False, False) and live == ['v1']
+    assert (state / 'good/marker').read_text() == 'v1'
+    assert run('v1') == (False, False) and plays == [('v1', True)]
+    assert run('v2') == (False, False) and live == ['v2']
+    for _ in range(3):
+        assert run('bad') == (True, True) and live == ['v2']
+    assert run('bad') == (True, True) and plays == [('v2', True)]  # Held, still repaired.
+    assert run(None) == (True, True) and not plays  # An outage keeps the status.
+    assert run('stuck') == (True, True) and live == ['v2']
+    assert run('v3') == (False, False) and live == ['v3']
+    assert not (state / 'failed.json').exists()
+    assert {p.name for p in (state / 'inputs').iterdir()} == {'v2', 'v3'}
+print('Collector, heartbeat and synchronization checks passed')

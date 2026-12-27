@@ -1,0 +1,10 @@
+[Unit]
+Description=Converge the coding environment on Codeberg main every hour
+
+[Timer]
+OnCalendar=*:10
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

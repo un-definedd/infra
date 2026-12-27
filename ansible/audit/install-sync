@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Enable automatic synchronization on a host where the probe is already installed.
+set -euo pipefail
+cd "$(dirname "$0")"
+host=${1:?supply an enrolled agent alias}
+[[ $host =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]]
+remote=(ssh -oBatchMode=yes -oStrictHostKeyChecking=yes -oForwardAgent=no "$host")
+"${remote[@]}" 'test -x /opt/agent-audit/app/audit/sync' || { echo "Run ./audit/install-probe $host first" >&2; exit 1; }
+# The same PATH an SSH session gets, so audits and synchronization see the same commands.
+# shellcheck disable=SC2016
+mapfile -t login < <("${remote[@]}" 'id -un; printf "%s\n" "$HOME" "$PATH"')
+[[ ${#login[@]} == 3 && ${login[0]} =~ ^[a-z_][a-z0-9_-]*$ && ${login[0]} != root ]]
+[[ ${login[1]} =~ ^/[a-zA-Z0-9/_.-]+$ && ${login[2]} =~ ^[a-zA-Z0-9/:_.+-]+$ ]]
+"${remote[@]}" 'sudo -n tee /etc/systemd/system/agent-sync.service >/dev/null' <<UNIT
+[Unit]
+Description=Converge the coding environment on Codeberg main
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=${login[0]}
+Environment=PATH=${login[2]}
+ExecStart=/opt/agent-audit/app/audit/sync
+StateDirectory=agent-sync
+StateDirectoryMode=0700
+TimeoutStartSec=90min
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=${login[1]}
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+UNIT
+"${remote[@]}" 'sudo -n tee /etc/systemd/system/agent-sync.timer >/dev/null' < agent-sync.timer
+"${remote[@]}" 'set -e; sudo -n systemctl daemon-reload; sudo -n systemctl start agent-sync.service; sudo -n systemctl enable --now agent-sync.timer; systemctl show agent-sync.service -p Result; cat /var/lib/agent-sync/status.json'

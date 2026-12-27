@@ -142,7 +142,7 @@ groups:
   rules:
   - alert: AgentHostUnreachable
     expr: agent_audit_reachable == 0
-    for: 15m
+    for: 90m
     labels: {severity: warning}
     annotations:
       summary: "Agent host {{ $labels.host }} was unreachable during audit"
@@ -150,27 +150,51 @@ groups:
 
   - alert: AgentAuditFailed
     expr: agent_audit_failed > 0
-    for: 15m
+    for: 90m
     labels: {severity: warning}
     annotations:
       summary: "Agent drift audit failed for {{ $labels.host }}"
       description: "Inspect with: cd ~/home-server/ansible && ./run agents audit --limit {{ $labels.host }}"
 
+  # A synchronized host clears new drift within an hour. A held update has its own alert.
   - alert: AgentHostDrift
-    expr: agent_audit_drift > 0
-    for: 15m
+    expr: agent_audit_drift > 0 unless on(host) agent_sync_rolled_back > 0
+    for: 2h
     labels: {severity: info}
     annotations:
       summary: "Agent host {{ $labels.host }} has configuration or tool drift"
       description: "Preview with: cd ~/home-server/ansible && ./run agents audit --limit {{ $labels.host }} --diff"
 
   - alert: AgentAuditStale
-    expr: (time() - agent_audit_timestamp_seconds) > 36 * 3600 or absent(agent_audit_timestamp_seconds)
+    expr: (time() - agent_audit_timestamp_seconds) > 3 * 3600 or absent(agent_audit_timestamp_seconds)
     for: 30m
     labels: {severity: info}
     annotations:
-      summary: "Agent audit timestamp is missing or older than 36 hours"
+      summary: "Agent audit timestamp is missing or older than 3 hours"
       description: "Check the Pi timer: systemctl status agent-drift-audit.service"
+
+  - alert: AgentSyncRolledBack
+    expr: agent_sync_rolled_back > 0
+    labels: {severity: warning}
+    annotations:
+      summary: "{{ $labels.host }} rejected the latest dotfiles and runs the previous version"
+      description: "Inspect with: ssh {{ $labels.host }} journalctl -u agent-sync -n 30. Push a fix to retry."
+
+  - alert: AgentSyncFailed
+    expr: agent_sync_failed > 0 unless on(host) agent_sync_rolled_back > 0
+    for: 90m
+    labels: {severity: warning}
+    annotations:
+      summary: "Automatic synchronization keeps failing on {{ $labels.host }}"
+      description: "Inspect with: ssh {{ $labels.host }} journalctl -u agent-sync -n 30"
+
+  - alert: AgentSyncStale
+    expr: agent_sync_age_seconds > 3 * 3600
+    for: 5m
+    labels: {severity: warning}
+    annotations:
+      summary: "Automatic synchronization stopped on {{ $labels.host }}"
+      description: "Check with: ssh {{ $labels.host }} systemctl status agent-sync.timer"
 
   - alert: AgentCollectorFailed
     expr: agent_collector_failed > 0 or absent(agent_collector_failed)

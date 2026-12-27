@@ -112,7 +112,7 @@ uses the command name as its mise package. Set `package` for aliases and
 2. Run `./run agents audit --limit t3os --tags tools`, then
    `./run agents apply --limit t3os --tags tools` and repeat the audit.
 3. Publish dotfiles before publishing any dependent playbook changes.
-   The Pi reads main and reports drift. It does not apply updates.
+   Synchronized hosts apply it within the hour. The Pi only reports.
 
 Missing pins count as changes even if an older executable exists.
 The role compares the selected binary to the one found on the SSH PATH.
@@ -235,9 +235,45 @@ Edit `.chezmoidata/skills.yaml` (or tracked local skills under
   `home-server` can run `bootstrap`, `audit`, and `apply` without your Arch
   laptop.
 
+## Automatic synchronization
+
+A push to `main` in dotfiles is the approval. Enrolled hosts read it every hour
+and converge without the laptop or the Pi. Tool, skill, preference and
+`hosts.yml` changes travel this way. Playbooks and modules do not: they stay
+root-owned on the host until you run `install-probe` again.
+
+```sh
+./audit/install-probe t3os            # after changing playbooks, modules or audit/
+./audit/install-sync t3os             # once per host, then again if its PATH changes
+ssh t3os sudo -n systemctl start agent-sync.service    # do not wait for the hour
+ssh t3os journalctl -u agent-sync -n 30
+```
+
+Each run checks first and stops when nothing differs. Otherwise it applies and
+requires a clean second check. If either step fails it applies the last inputs
+that worked, using the same roles, so local edits are left alone. A failing
+revision gets three attempts, one per run. After that the host stays on the
+previous version until you push a new commit or remove
+`/var/lib/agent-sync/failed.json`.
+
+- A rollback restores managed settings, local skills and tool versions. A tool
+  or external skill that the failed revision installed for the first time stays
+  on disk, like any other removed declaration.
+- Provider CLIs listed in `agent_host_commands` keep their own updater.
+- The service runs as the login user without sudo and can write only to that
+  home directory. Tools and the status line are still code that later runs as
+  that user. Anyone who can push to dotfiles `main` controls the host, so
+  protect the Codeberg account and its keys accordingly.
+- Pause with `sudo systemctl disable --now agent-sync.timer`. The Pi reports a
+  stopped host after three hours.
+
+A new server needs a direct entry under `agent_hosts.hosts` on `main`, then the
+[probe and enrollment](#enroll-a-host) and `install-sync`. It needs read access to both
+repositories. The Arch desktop and work machines keep using chezmoi.
+
 ## Drift monitoring
 
-The Pi runs a daily collection with a dedicated non-login user. Each approved
+The Pi runs an hourly collection with a dedicated non-login user. Each approved
 host answers one fixed SSH command, `report`. Its local, administrator-installed
 [probe](audit/report) reads selected data from both Codeberg main branches,
 runs Ansible locally in check mode, checks declared skills and provider links,
@@ -285,8 +321,9 @@ remote authorized keys. Re-enroll after a change of tailnet address.
 The [rules](../stacks/pi/monitoring/prometheus/alert.rules) check missing
 reports, collector failures, stale data, Telegram errors and Alertmanager
 availability. A Telegram outage can prevent its own notification. Check
-Prometheus directly in that case. A daily sample does not detect an SSH
-outage immediately. Drift and stale reports use the silent receiver.
+Prometheus directly in that case. Collection is hourly, so failed and unreachable
+hosts alert after two bad samples in a row. Drift and stale reports use the
+silent receiver.
 
 On a separate VPS with the existing root-owned `vps-notify` helper and its
 own bot, run `./audit/install-watch pi t3os`. The independent timer checks
@@ -295,9 +332,13 @@ one notification and the next success triggers recovery. This covers loss of
 the Pi, home network or Grafana. It cannot detect a simultaneous VPS outage
 or prove that every other Pi service works. No new public listener is needed.
 
-Run `./tests/monitoring` to exercise the collector and watchdog offline.
+Run `./tests/monitoring` to exercise the collector, watchdog and
+synchronization states offline.
 
 ## Verification
+
+Run `./tests/sync` to break a revision partway through the real roles in a
+disposable HOME and check that the previous one returns.
 
 Run `./tests/agents` for an isolated integration test. It copies the playbooks
 into a temporary project, uses a disposable HOME and local inventory, and

@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Synchronize a disposable HOME with the real roles, without network or SSH.
+# A revision that fails after changing settings and a skill must be undone,
+# while an edit made on the host survives.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export UV_CACHE_DIR="${UV_CACHE_DIR:-$(uv cache dir)}"
+core=$(awk -F'"' '/^readonly CORE=/ { print $2 }' run)
+python=$(uvx --from "$core" python -c 'import sys; print(sys.executable)')
+export PYTHONWARNINGS=ignore::UserWarning HOME="$tmp/user" XDG_CONFIG_HOME="$tmp/config"
+dot="$tmp/dot/home"
+mkdir -p "$tmp"/{project/roles,bin} "$HOME/.claude" "$dot"/{.chezmoidata,.chezmoitemplates/personal,dot_agents/skills/local,dot_claude/skills}
+cp -r agents.yml ansible.cfg audit callback_plugins library module_utils scripts "$tmp/project/"
+cp -r roles/agent_* roles/t3code "$tmp/project/roles/"
+cd "$tmp/project"
+echo '{"env":{"KEEP":"yes"}}' > "$HOME/.claude/settings.json"
+# Installing from the broken repository fails like an unreachable upstream.
+printf '#!/bin/sh\nexit 1\n' > "$tmp/bin/bun"
+printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/claude"
+chmod +x "$tmp/bin/"*
+export PATH="$tmp/bin:$HOME/.local/bin:$PATH"
+cat > "$dot/.chezmoidata/tools.yaml" <<'YAML'
+tools: {shared: {}, personal: {shared: {claude: {version: "1.0"}}, server: {}}}
+YAML
+cat > "$dot/.chezmoitemplates/personal/agents.yaml" <<'YAML'
+agents:
+  claude:
+    model: first
+    theme: dark
+    autoMemoryEnabled: true
+    awaySummaryEnabled: false
+    cleanupPeriodDays: 185
+    modelSettings: {first: {effortLevel: medium}}
+    statusLine: {type: command, command: "echo ok"}
+  codex: {model: first, model_reasoning_effort: medium, history: {persistence: save-all}}
+  antigravity: {historySize: -1}
+YAML
+cat > "$dot/.chezmoidata/skills.yaml" <<'YAML'
+skills: []
+skillLinks: {personal: [.claude/skills]}
+YAML
+echo own > "$dot/dot_agents/skills/local/SKILL.md"
+echo ../../.agents/skills/local > "$dot/dot_claude/skills/symlink_local"
+"$python" - audit "$dot" <<'PY'
+import json, os, pathlib, runpy, shutil, sys
+audit, source = map(pathlib.Path, sys.argv[1:])
+home = pathlib.Path.home()
+sys.path.insert(0, str(audit))
+import inputs
+tools = runpy.run_path(str(audit / 'sync'))
+metrics = runpy.run_path('scripts/agent-metrics.py')['extract_host_metrics']
+os.environ.update(ANSIBLE_STDOUT_CALLBACK='agent_json')
+command = [str(pathlib.Path(sys.executable).parent / 'ansible-playbook')]
+state = home / 'state'
+state.mkdir()
+def sync(revision):
+    def fetch(root):
+        shutil.copytree(source, root / 'dot/home')
+        inputs.write_inventory(root, 'fixture', {'agent_personal_tools': True, 'agent_host_commands': ['claude'],
+                                                 'agent_providers': ['claude']}, revision)
+        return revision
+    result = tools['sync'](state, fetch, lambda root, check: metrics(
+        inputs.play('fixture', root, check, command, stderr=None))['fixture'])
+    return result['failed'], result['rolled_back']
+def settings():
+    return json.loads((home / '.claude/settings.json').read_text())
+skill = home / '.claude/skills/local/SKILL.md'
+assert sync('first') == (False, False)
+assert settings()['cleanupPeriodDays'] == 185 and settings()['env'] == {'KEEP': 'yes'}
+before = settings(), skill.read_text()
+manifest = source / '.chezmoitemplates/personal/agents.yaml'
+manifest.write_text(manifest.read_text().replace('185', '90'))
+(source / 'dot_agents/skills/local/SKILL.md').write_text('next')
+skills = source / '.chezmoidata/skills.yaml'
+good = skills.read_text()
+skills.write_text(good.replace('[]', '[{repo: example/broken, skills: [broken]}]', 1))
+assert sync('second') == (True, True)
+assert list(home.glob('.local/state/agent-profile/backup-*')), 'Settings were never changed'
+assert (settings(), skill.read_text()) == before
+skills.write_text(good)
+assert sync('third') == (False, False)
+assert settings()['cleanupPeriodDays'] == 90 and skill.read_text() == 'next'
+PY
+echo 'Synchronization rollback checks passed'

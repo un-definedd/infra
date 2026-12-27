@@ -95,11 +95,11 @@
     mode: "0644"
     content: |
       [Unit]
-      Description=Run daily agent host drift audit
+      Description=Run hourly agent host drift audit
 
       [Timer]
-      OnCalendar=daily
-      RandomizedDelaySec=15m
+      OnCalendar=*:40
+      RandomizedDelaySec=5m
       Persistent=true
 
       [Install]
