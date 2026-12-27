@@ -10,8 +10,15 @@ caddy_sites:
   - { name: status, upstream: "127.0.0.1:3001" }
   - { name: home, upstream: "127.0.0.1:3002" }
   - { name: pdf, upstream: "127.0.0.1:3003" }
+  # Live camera viewer (go2rtc) behind Caddy basic_auth; raw go2rtc UI at /index.html.
+  - name: cams
+    upstream: "127.0.0.1:3004"
+    basic_auth_env: CAMS_AUTH
+    health_path: /healthz
+    health_upstream_path: /api
+    landing_src: "{{ playbook_dir }}/../stacks/pi/go2rtc/www/index.html"
   # The NVR's own web page, so it gets a name and a valid certificate.
-  - { name: cctv, upstream: "192.0.2.10:80" }
+  - { name: nvr, upstream: "192.0.2.10:80" }
 
 # Open-to-anyone rules that existed before this playbook.
 firewall_legacy_rules:

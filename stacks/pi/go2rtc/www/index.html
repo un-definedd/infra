@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cameras — Live Grid</title>
+  <style>
+    :root {
+      --bg: #0b0d10;
+      --surface: #141820;
+      --surface-hover: #1c222d;
+      --border: #242b38;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top bar */
+    .cv-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+      padding: 10px 16px;
+      background: rgba(11, 13, 16, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .cv-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+    }
+
+    .cv-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+    }
+
+    .cv-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cv-pill-group {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .cv-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .cv-btn:hover {
+      color: var(--text);
+      background: var(--surface-hover);
+    }
+
+    .cv-btn.is-active {
+      color: #fff;
+      background: var(--accent);
+    }
+
+    .cv-btn-outline {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .cv-btn-outline:hover {
+      color: var(--text);
+      border-color: #364154;
+    }
+
+    /* Camera grid */
+    .cv-grid {
+      display: grid;
+      gap: 8px;
+      padding: 10px;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    }
+
+    .cv-grid[data-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cv-grid[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .cv-grid[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .cv-grid[data-cols="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+    @media (max-width: 720px) {
+      .cv-grid,
+      .cv-grid[data-cols="2"],
+      .cv-grid[data-cols="3"],
+      .cv-grid[data-cols="4"],
+      .cv-grid[data-cols="5"] {
+        grid-template-columns: 1fr;
+        padding: 8px;
+      }
+      .cv-cols-group { display: none; }
+    }
+
+    .cv-card {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+
+    .cv-card:hover {
+      border-color: #4b5a73;
+    }
+
+    .cv-card video-stream {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .cv-card video-stream video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      background: #000;
+    }
+
+    /* Style go2rtc's injected .info overlay cleanly */
+    video-stream .info {
+      padding: 8px 10px !important;
+      font-size: 10px !important;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      z-index: 2;
+    }
+
+    video-stream .info .mode {
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(4px);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    video-stream .info .status {
+      background: rgba(239, 68, 68, 0.8);
+      padding: 2px 6px;
+      border-radius: 4px;
+      empty-cells: hide;
+    }
+
+    video-stream .info .status:empty {
+      display: none;
+    }
+
+    /* Hide default controls on grid cards; keep in fullscreen modal */
+    .cv-card video-stream video::-webkit-media-controls {
+      display: none !important;
+    }
+
+    .cv-card-footer {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 22px 10px 8px;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0));
+      pointer-events: none;
+    }
+
+    .cv-card-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      font-size: 13px;
+      font-weight: 500;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+    }
+
+    .cv-card-title span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .cv-ch {
+      font-size: 10px;
+      font-weight: 600;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.14);
+      padding: 2px 5px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .cv-card-actions {
+      display: flex;
+      gap: 4px;
+      pointer-events: auto;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+
+    .cv-card:hover .cv-card-actions,
+    .cv-card:focus-within .cv-card-actions {
+      opacity: 1;
+    }
+
+    @media (hover: none) {
+      .cv-card-actions { opacity: 1; }
+    }
+
+    .cv-icon-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(15, 23, 42, 0.78);
+      color: #fff;
+      border-radius: 6px;
+      padding: 4px 7px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      backdrop-filter: blur(4px);
+    }
+
+    .cv-icon-btn:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    /* Fullscreen HD Modal */
+    .cv-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      flex-direction: column;
+      background: rgba(5, 7, 10, 0.96);
+      backdrop-filter: blur(8px);
+    }
+
+    .cv-modal.is-open {
+      display: flex;
+    }
+
+    .cv-modal-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .cv-modal-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .cv-modal-body {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+    }
+
+    .cv-modal-body video-stream {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .cv-modal-body video-stream video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      background: #000;
+    }
+  </style>
+</head>
+<body>
+  <header class="cv-header">
+    <div class="cv-brand">
+      <span class="cv-dot" aria-hidden="true"></span>
+      <span>Cameras</span>
+      <span id="cv-count" style="color: var(--muted); font-weight: 400; font-size: 13px;"></span>
+    </div>
+
+    <div class="cv-controls">
+      <div class="cv-pill-group" id="cv-groups" role="group" aria-label="Camera group"></div>
+
+      <div class="cv-pill-group cv-cols-group" id="cv-cols" role="group" aria-label="Grid columns">
+        <button class="cv-btn" data-cols="auto">Auto</button>
+        <button class="cv-btn" data-cols="2">2</button>
+        <button class="cv-btn" data-cols="3">3</button>
+        <button class="cv-btn" data-cols="4">4</button>
+        <button class="cv-btn" data-cols="5">5</button>
+      </div>
+
+      <div class="cv-pill-group" id="cv-quality" role="group" aria-label="Grid quality">
+        <button class="cv-btn" data-quality="sub">Sub</button>
+        <button class="cv-btn" data-quality="hd">HD</button>
+      </div>
+
+      <a class="cv-btn cv-btn-outline" href="/index.html" title="go2rtc stream list">go2rtc</a>
+      <a class="cv-btn cv-btn-outline" href="https://nvr.keshav11.dev" target="_blank" rel="noopener" title="NVR UI">NVR</a>
+    </div>
+  </header>
+
+  <main class="cv-grid" id="cv-grid"></main>
+
+  <div class="cv-modal" id="cv-modal" role="dialog" aria-modal="true" aria-labelledby="cv-modal-name">
+    <div class="cv-modal-bar">
+      <div class="cv-modal-title">
+        <span class="cv-ch" id="cv-modal-ch"></span>
+        <span id="cv-modal-name"></span>
+      </div>
+      <div class="cv-controls">
+        <div class="cv-pill-group" id="cv-modal-quality">
+          <button class="cv-btn" data-mq="hd">HD (4MP)</button>
+          <button class="cv-btn" data-mq="sub">Sub</button>
+        </div>
+        <button class="cv-btn cv-btn-outline" id="cv-modal-snap">Snapshot</button>
+        <button class="cv-btn cv-btn-outline" id="cv-modal-prev" title="Previous camera (Left arrow)">Prev</button>
+        <button class="cv-btn cv-btn-outline" id="cv-modal-next" title="Next camera (Right arrow)">Next</button>
+        <button class="cv-btn is-active" id="cv-modal-close" title="Close (Esc)">Close</button>
+      </div>
+    </div>
+    <div class="cv-modal-body" id="cv-modal-body"></div>
+  </div>
+
+  <script type="module" src="/video-stream.js"></script>
+  <script type="module">
+    const CAMERAS = [
+      { id: 'camera_1',        ch: 1,  name: 'Camera 1',  group: 'entrances' },
+      { id: 'camera_2',            ch: 2,  name: 'Camera 2',           group: 'gates'     },
+      { id: 'camera_3',            ch: 3,  name: 'Camera 3',           group: 'gates'     },
+      { id: 'camera_4',        ch: 4,  name: 'Camera 4',  group: 'entrances' },
+      { id: 'camera_5', ch: 5,  name: 'Camera 5',  group: 'entrances' },
+      { id: 'camera_6',        ch: 6,  name: 'Camera 6',  group: 'perimeter' },
+      { id: 'camera_7',     ch: 7,  name: 'Camera 7',    group: 'gates'     },
+      { id: 'camera_8',         ch: 8,  name: 'Camera 8',   group: 'perimeter' },
+      { id: 'camera_9',            ch: 9,  name: 'Camera 9',      group: 'terrace'   },
+      { id: 'camera_10',            ch: 10, name: 'Camera 10',      group: 'terrace'   },
+    ];
+
+    const GROUPS = [
+      { id: 'all',       label: 'All'       },
+      { id: 'gates',     label: 'Gates'     },
+      { id: 'entrances', label: 'Entrances' },
+      { id: 'perimeter', label: 'Perimeter' },
+      { id: 'terrace',   label: 'Terrace'   },
+    ];
+
+    const STREAM_MODE = 'mse,mp4,hls,mjpeg';
+
+    const state = {
+      group: localStorage.getItem('cv.group') || 'all',
+      cols: localStorage.getItem('cv.cols') || 'auto',
+      quality: localStorage.getItem('cv.quality') || 'sub',
+      modalCamIndex: -1,
+      modalQuality: 'hd',
+    };
+
+    const gridEl = document.getElementById('cv-grid');
+    const countEl = document.getElementById('cv-count');
+    const groupsEl = document.getElementById('cv-groups');
+    const colsEl = document.getElementById('cv-cols');
+    const qualityEl = document.getElementById('cv-quality');
+
+    const modalEl = document.getElementById('cv-modal');
+    const modalBodyEl = document.getElementById('cv-modal-body');
+    const modalChEl = document.getElementById('cv-modal-ch');
+    const modalNameEl = document.getElementById('cv-modal-name');
+    const modalQualityEl = document.getElementById('cv-modal-quality');
+
+    function visibleCameras() {
+      return state.group === 'all'
+        ? CAMERAS
+        : CAMERAS.filter(c => c.group === state.group);
+    }
+
+    function createPlayer(streamName, { controls = false, audio = false, lazy = false } = {}) {
+      const el = document.createElement('video-stream');
+      el.background = false;
+      el.mode = STREAM_MODE;
+      if (lazy) el.visibilityThreshold = 0.05;
+      if (!audio) el.media = 'video';
+      el.src = new URL('/api/ws?src=' + encodeURIComponent(streamName), location.href);
+      requestAnimationFrame(() => {
+        if (el.video) {
+          el.video.controls = controls;
+          el.video.muted = !audio;
+        }
+      });
+      return el;
+    }
+
+    function downloadSnapshot(cam, quality = 'hd') {
+      const stream = `${cam.id}_${quality}`;
+      const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const a = document.createElement('a');
+      a.href = `/api/frame.jpeg?src=${encodeURIComponent(stream)}`;
+      a.download = `${cam.id}-${ts}.jpg`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    function renderGroupButtons() {
+      groupsEl.innerHTML = '';
+      for (const g of GROUPS) {
+        const btn = document.createElement('button');
+        btn.className = 'cv-btn' + (state.group === g.id ? ' is-active' : '');
+        btn.textContent = g.label;
+        btn.addEventListener('click', () => {
+          state.group = g.id;
+          localStorage.setItem('cv.group', g.id);
+          renderAll();
+        });
+        groupsEl.appendChild(btn);
+      }
+    }
+
+    function syncControlStates() {
+      gridEl.dataset.cols = state.cols;
+      for (const btn of colsEl.querySelectorAll('button')) {
+        btn.classList.toggle('is-active', btn.dataset.cols === state.cols);
+      }
+      for (const btn of qualityEl.querySelectorAll('button')) {
+        btn.classList.toggle('is-active', btn.dataset.quality === state.quality);
+      }
+    }
+
+    function renderGrid() {
+      const cams = visibleCameras();
+      countEl.textContent = `(${cams.length})`;
+      gridEl.innerHTML = '';
+
+      cams.forEach((cam, idx) => {
+        const card = document.createElement('article');
+        card.className = 'cv-card';
+        card.tabIndex = 0;
+        card.setAttribute('aria-label', `Open ${cam.name} in HD`);
+
+        const player = createPlayer(`${cam.id}_${state.quality}`, { controls: false, audio: false, lazy: true });
+        card.appendChild(player);
+
+        const footer = document.createElement('div');
+        footer.className = 'cv-card-footer';
+        footer.innerHTML = `
+          <div class="cv-card-title">
+            <span class="cv-ch">CH ${cam.ch}</span>
+            <span>${cam.name}</span>
+          </div>
+          <div class="cv-card-actions">
+            <button type="button" class="cv-icon-btn" data-action="snap" title="Download 4MP snapshot">Snap</button>
+            <button type="button" class="cv-icon-btn" data-action="hd" title="Fullscreen 4MP view">HD</button>
+          </div>
+        `;
+        card.appendChild(footer);
+
+        card.addEventListener('click', (ev) => {
+          const actionBtn = ev.target.closest('button[data-action]');
+          if (actionBtn?.dataset.action === 'snap') {
+            ev.stopPropagation();
+            downloadSnapshot(cam, 'hd');
+            return;
+          }
+          openModal(idx);
+        });
+
+        card.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            openModal(idx);
+          }
+        });
+
+        gridEl.appendChild(card);
+      });
+    }
+
+    function openModal(index) {
+      const cams = visibleCameras();
+      if (!cams.length) return;
+      state.modalCamIndex = (index + cams.length) % cams.length;
+      const cam = cams[state.modalCamIndex];
+
+      modalChEl.textContent = `CH ${cam.ch}`;
+      modalNameEl.textContent = cam.name;
+      for (const btn of modalQualityEl.querySelectorAll('button')) {
+        btn.classList.toggle('is-active', btn.dataset.mq === state.modalQuality);
+      }
+
+      modalBodyEl.innerHTML = '';
+      modalBodyEl.appendChild(createPlayer(`${cam.id}_${state.modalQuality}`, { controls: true, audio: false }));
+      modalEl.classList.add('is-open');
+    }
+
+    function closeModal() {
+      modalEl.classList.remove('is-open');
+      modalBodyEl.innerHTML = '';
+      state.modalCamIndex = -1;
+    }
+
+    colsEl.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('button[data-cols]');
+      if (!btn) return;
+      state.cols = btn.dataset.cols;
+      localStorage.setItem('cv.cols', state.cols);
+      syncControlStates();
+    });
+
+    qualityEl.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('button[data-quality]');
+      if (!btn) return;
+      state.quality = btn.dataset.quality;
+      localStorage.setItem('cv.quality', state.quality);
+      syncControlStates();
+      renderGrid();
+    });
+
+    modalQualityEl.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('button[data-mq]');
+      if (!btn || state.modalCamIndex < 0) return;
+      state.modalQuality = btn.dataset.mq;
+      openModal(state.modalCamIndex);
+    });
+
+    document.getElementById('cv-modal-snap').addEventListener('click', () => {
+      const cam = visibleCameras()[state.modalCamIndex];
+      if (cam) downloadSnapshot(cam, 'hd');
+    });
+    document.getElementById('cv-modal-prev').addEventListener('click', () => openModal(state.modalCamIndex - 1));
+    document.getElementById('cv-modal-next').addEventListener('click', () => openModal(state.modalCamIndex + 1));
+    document.getElementById('cv-modal-close').addEventListener('click', closeModal);
+
+    document.addEventListener('keydown', (ev) => {
+      if (!modalEl.classList.contains('is-open')) return;
+      if (ev.key === 'Escape') closeModal();
+      else if (ev.key === 'ArrowLeft') openModal(state.modalCamIndex - 1);
+      else if (ev.key === 'ArrowRight') openModal(state.modalCamIndex + 1);
+    });
+
+    function renderAll() {
+      renderGroupButtons();
+      syncControlStates();
+      renderGrid();
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# Lightweight RTSP-to-MSE/WebRTC live camera viewer (go2rtc).
+# Deployed by ansible/roles/pi_apps on the Raspberry Pi (127.0.0.1:3004).
+# Reached externally via Caddy at https://cams.keshav11.dev.
+services:
+  go2rtc:
+    image: alexxit/go2rtc:1.11.0
+    container_name: go2rtc
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3004:1984"
+    env_file:
+      - .env
+    environment:
+      - TZ=Asia/Kolkata
+    volumes:
+      - ./config:/config:ro
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

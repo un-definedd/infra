@@ -60,7 +60,7 @@ The only thing to keep is the key, in Bitwarden.
 | `pihole` | Install, settings, local names, blocklists |
 | `pihole_backup` | Verified daily backup in `/var/backups/pihole`, kept 30 days |
 | `tailscale` | Reach the home network from anywhere |
-| `pi_apps` | Lightweight always-on apps on the Pi (`gatus`, `homepage`, `stirling-pdf`) |
+| `pi_apps` | Lightweight always-on apps on the Pi (`gatus`, `homepage`, `stirling-pdf`, `go2rtc`) |
 | `caddy` | HTTPS addresses for this machine's own pages |
 | `monitoring` | The [`stacks/pi/monitoring`](../stacks/pi/monitoring) stack and the DNS/Unbound/Tailscale check |
 
@@ -119,4 +119,4 @@ and turn off key expiry for that machine.
 
 Machines in `proxy` run a small Caddy for their own pages, listed as
 `caddy_sites` in `host_vars`. Each name also needs a line in `pihole_hosts`
-(`inventories/home/group_vars/dns.yml`). `cctv` is the NVR, passed on by the Pi. The server keeps its own Caddy, in [`stacks/server/caddy/`](../stacks/server/caddy).
+(`inventories/home/group_vars/dns.yml`). `nvr` is the NVR, passed on by the Pi, and `cams` is the go2rtc live viewer. The server keeps its own Caddy, in [`stacks/server/caddy/`](../stacks/server/caddy).

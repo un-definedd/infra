@@ -1,0 +1,75 @@
+# NVR (192.0.2.10) live camera streams for go2rtc (managed via Ansible).
+# Credentials are injected from .env (populated from ansible/secrets.yml).
+# Sub streams (subtype=1) should use H.264 on the NVR for native browser playback.
+# Edit streams here and run `./run site.yml --tags pi_apps` to apply.
+
+api:
+  listen: ":1984"
+
+# Only served via Caddy HTTP/WebSocket (MSE); no local RTSP/WebRTC listener needed.
+rtsp:
+  listen: ""
+
+webrtc:
+  listen: ""
+
+streams:
+  # Channel 1 — Camera 1
+  camera_1_sub:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=1&subtype=1
+  camera_1_hd:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=1&subtype=0
+
+  # Channel 2 — Camera 2
+  camera_2_sub:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=2&subtype=1
+  camera_2_hd:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=2&subtype=0
+
+  # Channel 3 — Camera 3
+  camera_3_sub:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=3&subtype=1
+  camera_3_hd:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=3&subtype=0
+
+  # Channel 4 — Camera 4
+  camera_4_sub:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=4&subtype=1
+  camera_4_hd:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=4&subtype=0
+
+  # Channel 5 — Camera 5
+  camera_5_sub:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=5&subtype=1
+  camera_5_hd:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=5&subtype=0
+
+  # Channel 6 — Camera 6
+  camera_6_sub:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=6&subtype=1
+  camera_6_hd:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=6&subtype=0
+
+  # Channel 7 — Camera 7
+  camera_7_sub:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=7&subtype=1
+  camera_7_hd:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=7&subtype=0
+
+  # Channel 8 — Camera 8
+  camera_8_sub:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=8&subtype=1
+  camera_8_hd:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=8&subtype=0
+
+  # Channel 9 — Camera 9
+  camera_9_sub:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=9&subtype=1
+  camera_9_hd:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=9&subtype=0
+
+  # Channel 10 — Camera 10
+  camera_10_sub:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=10&subtype=1
+  camera_10_hd:
+    - rtsp://${NVR_USER}:${NVR_PASS}@192.0.2.10:554/stream?channel=10&subtype=0

@@ -57,6 +57,14 @@ endpoints:
       - "[STATUS] == 200"
       - "[CERTIFICATE_EXPIRATION] > 336h"
 
+  - name: Cameras (go2rtc)
+    group: Pi (Always On)
+    url: https://cams.keshav11.dev/healthz
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 336h"
+
   - name: Pi-hole DNS
     group: Pi (Always On)
     url: 192.168.1.200

@@ -22,11 +22,17 @@
       siteMonitor: https://status.{{HOMEPAGE_VAR_DOMAIN}}/health
       description: Service Uptime & Status Page
 
-  - CCTV:
+  - Cameras:
       icon: mdi-cctv
-      href: https://cctv.{{HOMEPAGE_VAR_DOMAIN}}
-      siteMonitor: https://cctv.{{HOMEPAGE_VAR_DOMAIN}}
-      description: Cameras (NVR)
+      href: https://cams.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://cams.{{HOMEPAGE_VAR_DOMAIN}}/healthz
+      description: Live Camera Grid (go2rtc)
+
+  - NVR:
+      icon: mdi-video-box
+      href: https://nvr.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://nvr.{{HOMEPAGE_VAR_DOMAIN}}
+      description: NVR (Recordings & Settings)
 
   - Stirling PDF:
       icon: stirling-pdf.png
