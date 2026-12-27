@@ -2,6 +2,7 @@
 # Turns a running Ubuntu 26.04 server (a VPS) into a t3os machine, without its installer.
 # Unofficial. t3os: https://github.com/pingdotgg/t3os
 #
+#   bash t3os-vps.sh --verify-release    test upstream patches in a temporary folder
 #   sudo bash t3os-vps.sh --check        only look, change nothing
 #   sudo bash t3os-vps.sh                install (asks first, reboots at the end)
 #   sudo t3os-vps status                 how far it is
@@ -23,8 +24,8 @@
 set -Eeuo pipefail
 umask 022
 
-VERSION=0.0.6
-SHA256=3725e700b12125b541b2cef6ec493f026c0d5b58e06c5e1f816fa7127df16731
+VERSION=0.0.8
+SHA256=23b54e9360157f8713462e51f52bbd2d2f4029fc00197fd7b4194a470ff929e6
 URL=https://github.com/pingdotgg/t3os/releases/download/v$VERSION/t3os.tar.gz
 STATE=/var/lib/t3os
 SRC=/usr/local/share/t3os-vps # the changed release, for the part after the reboot
@@ -94,7 +95,7 @@ EOF
 
 # --------------------------------------------------------------------- options
 
-user='' hostname='' kernel=0 yes=0 check=0
+user='' hostname='' kernel=0 yes=0 check=0 verify=0
 while (($#)); do
   case $1 in
     status) status; exit ;;
@@ -104,11 +105,86 @@ while (($#)); do
     --kernel) kernel=1 ;;
     --yes) yes=1 ;;
     --check) check=1 ;;
+    --verify-release) verify=1 ;;
     -h | --help) sed -n '2,/^set -E/{/^set -E/d;s/^# \{0,1\}//;p}' "$0"; exit ;;
     *) fail "unknown option $1. See --help" ;;
   esac
   shift
 done
+
+prepare_release() {
+  say "Downloading t3os $VERSION"
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  curl -fsSL --retry 5 --retry-all-errors -o "$work/t3os.tar.gz" "$URL"
+  echo "$SHA256  $work/t3os.tar.gz" | sha256sum -c --quiet || fail "the download has the wrong checksum"
+  tar xzf "$work/t3os.tar.gz" -C "$work" --no-same-owner
+  t=$work/t3os
+  root=$t/stick/root
+
+  # --------------------------------------------------------- changes for a server
+
+  # Fails when the release does not have the text, so a change can never be lost silently.
+  edit() { # <file> <text that must be there> <sed expression>
+    grep -qF -- "$2" "$1" || fail "t3os changed ${1#"$t"/}. This script does not fit it"
+    sed -i "$3" "$1"
+  }
+  # The server keeps all of its own SSH host keys.
+  edit "$root/etc/ssh/sshd_config.d/00-t3os.conf" 'HostKey ' '/^HostKey /d; /^# The build.s host key/d'
+  # A provider can pause a VM for longer than 30 s. The watchdog would then reset it.
+  edit "$root/etc/systemd/system.conf.d/90-t3os.conf" 'RuntimeWatchdogSec' '/WatchdogSec/d; /^# Reboot the box/d'
+  edit "$root/etc/t3os/firewall.nft" 'elements = { 22 } }' "s/elements = { 22 } }/elements = { $(IFS=,; echo "${ports[*]}") } }/"
+  edit "$root/etc/t3os/AGENTS.md" 'on the computer that they used for the setup' 's/ on the computer that they used for the setup/ on this server/'
+  cat >>"$root/etc/t3os/AGENTS.md" <<EOF
+- This is a rented server (VPS). t3os was put on a running Ubuntu with \`t3os-vps\`, not with its installer. So there is no LVM, \`/home\` is on the root disk, and there is no Wi-Fi and no hardware watchdog. This is not a fault.
+- Do not change \`/etc/netplan\`, the SSH settings or the firewall without a yes from your user. A mistake there locks everybody out.
+EOF
+  # Some providers start the kernel without GRUB. First boot would then try again forever.
+  edit "$root/usr/local/sbin/t3os-firstboot" '  update-grub' 's/^  update-grub$/  ! command -v update-grub >\/dev\/null || update-grub/'
+  if ((kernel == 0)); then
+    # linux-base is always installed, so first boot installs nothing here.
+    edit "$root/usr/local/lib/t3os/packages.sh" 'kernel_package=linux-image' 's/^kernel_package=.*/kernel_package=linux-base/'
+    rm "$root/etc/apt/sources.list.d/t3os-kernel.sources" "$root/etc/apt/preferences.d/t3os-kernel" \
+      "$root/etc/apt/apt.conf.d/52t3os-kernel"
+  fi
+
+  # What build.sh adds to root/.
+  share=$root/usr/local/share/t3os
+  mkdir -p "$share/guide"
+  cp "$t/stick/install-linux-user.sh" "$share/"
+  cp "$t/bin/t3os-doctor" "$root/usr/local/bin/"
+  while read -r _ file _; do
+    file=${file%%#*}
+    mkdir -p "$share/guide/$(dirname "$file")"
+    cp "$t/$file" "$share/guide/$file"
+  done < <(echo "- docs/guide.txt" && grep -v '^#' "$t/docs/guide.txt")
+  chmod -R u=rwX,go=rX "$t"
+  chmod 755 "$root"/usr/local/{bin,sbin}/* "$root"/usr/local/lib/t3os/{console,panel,release} \
+    "$root/etc/networkd-dispatcher/routable.d/50-t3os-wifi-powersave" "$root/etc/update-motd.d/01-t3os"
+}
+
+# Exercise the release-specific edits without root, apt or contact with a target.
+if ((verify)); then
+  ports=(22 2222)
+  prepare_release
+  grep -qx "version=$VERSION" "$t/VERSION"
+  grep -Fq 'elements = { 22,2222 }' "$root/etc/t3os/firewall.nft"
+  grep -Fq 'This is a rented server' "$root/etc/t3os/AGENTS.md"
+  grep -Fq '|| update-grub' "$root/usr/local/sbin/t3os-firstboot"
+  if grep -Eq '^HostKey ' "$root/etc/ssh/sshd_config.d/00-t3os.conf" ||
+     grep -q WatchdogSec "$root/etc/systemd/system.conf.d/90-t3os.conf"; then
+    fail "VPS-specific settings did not apply"
+  fi
+  if ((kernel == 0)); then
+    grep -qx 'kernel_package=linux-base' "$root/usr/local/lib/t3os/packages.sh"
+  else
+    grep -q '^kernel_package=linux-image' "$root/usr/local/lib/t3os/packages.sh"
+  fi
+  bash -n "$root/usr/local/sbin/t3os-firstboot"
+  bash -n "$t/stick/desktop.sh"
+  echo "Verified t3os $VERSION archive and VPS patches (kernel=$kernel)."
+  exit 0
+fi
 
 # ------------------------------------------------------- checks, changes nothing
 
@@ -142,7 +218,7 @@ hostname=${hostname:-$(hostname -s)}
 hostname=${hostname,,}
 [[ $hostname =~ ^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$ ]] || fail "'$hostname' is not a valid host name. Use --hostname with a-z, 0-9 and -"
 
-mkdir -p /run/sshd
+sshd -t || fail "cannot validate the current SSH configuration"
 mapfile -t ports < <(sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' | sort -un)
 # With socket activation, the port can also come from ssh.socket.
 mapfile -t -O "${#ports[@]}" ports < <(systemctl show -p Listen --value ssh.socket 2>/dev/null | grep -oE ':[0-9]+ ' | tr -d ': ' | sort -un)
@@ -200,54 +276,7 @@ apt=(apt-get -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o
 "${apt[@]}" install ca-certificates curl nftables chrony iproute2 iputils-ping pciutils e2fsprogs kbd python3 \
   sudo dbus-user-session needrestart unattended-upgrades networkd-dispatcher tar rsync zstd strace linux-perf less nano lsof
 
-say "Downloading t3os $VERSION"
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-curl -fsSL --retry 5 --retry-all-errors -o "$work/t3os.tar.gz" "$URL"
-echo "$SHA256  $work/t3os.tar.gz" | sha256sum -c --quiet || fail "the download has the wrong checksum"
-tar xzf "$work/t3os.tar.gz" -C "$work" --no-same-owner
-t=$work/t3os
-root=$t/stick/root
-
-# --------------------------------------------------------- changes for a server
-
-# Fails when the release does not have the text, so a change can never be lost silently.
-edit() { # <file> <text that must be there> <sed expression>
-  grep -qF -- "$2" "$1" || fail "t3os changed ${1#"$t"/}. This script does not fit it"
-  sed -i "$3" "$1"
-}
-# The server keeps all of its own SSH host keys.
-edit "$root/etc/ssh/sshd_config.d/00-t3os.conf" 'HostKey ' '/^HostKey /d; /^# The build.s host key/d'
-# A provider can pause a VM for longer than 30 s. The watchdog would then reset it.
-edit "$root/etc/systemd/system.conf.d/90-t3os.conf" 'RuntimeWatchdogSec' '/WatchdogSec/d; /^# Reboot the box/d'
-edit "$root/etc/t3os/firewall.nft" 'elements = { 22 } }' "s/elements = { 22 } }/elements = { $(IFS=,; echo "${ports[*]}") } }/"
-edit "$root/etc/t3os/AGENTS.md" 'on the computer that they used for the setup' 's/ on the computer that they used for the setup/ on this server/'
-cat >>"$root/etc/t3os/AGENTS.md" <<EOF
-- This is a rented server (VPS). t3os was put on a running Ubuntu with \`t3os-vps\`, not with its installer. So there is no LVM, \`/home\` is on the root disk, and there is no Wi-Fi and no hardware watchdog. This is not a fault.
-- Do not change \`/etc/netplan\`, the SSH settings or the firewall without a yes from your user. A mistake there locks everybody out.
-EOF
-# Some providers start the kernel without GRUB. First boot would then try again forever.
-edit "$root/usr/local/sbin/t3os-firstboot" '  update-grub' 's/^  update-grub$/  ! command -v update-grub >\/dev\/null || update-grub/'
-if ((kernel == 0)); then
-  # linux-base is always installed, so first boot installs nothing here.
-  edit "$root/usr/local/lib/t3os/packages.sh" 'kernel_package=linux-image' 's/^kernel_package=.*/kernel_package=linux-base/'
-  rm "$root/etc/apt/sources.list.d/t3os-kernel.sources" "$root/etc/apt/preferences.d/t3os-kernel" \
-    "$root/etc/apt/apt.conf.d/52t3os-kernel"
-fi
-
-# What build.sh adds to root/.
-share=$root/usr/local/share/t3os
-mkdir -p "$share/guide"
-cp "$t/stick/install-linux-user.sh" "$share/"
-cp "$t/bin/t3os-doctor" "$root/usr/local/bin/"
-while read -r _ file _; do
-  file=${file%%#*}
-  mkdir -p "$share/guide/$(dirname "$file")"
-  cp "$t/$file" "$share/guide/$file"
-done < <(echo "- docs/guide.txt" && grep -v '^#' "$t/docs/guide.txt")
-chmod -R u=rwX,go=rX "$t"
-chmod 755 "$root"/usr/local/{bin,sbin}/* "$root"/usr/local/lib/t3os/{console,panel,release} \
-  "$root/etc/networkd-dispatcher/routable.d/50-t3os-wifi-powersave" "$root/etc/update-motd.d/01-t3os"
+prepare_release
 
 # ----------------------------------------------------------- the user, and swap
 
