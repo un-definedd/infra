@@ -1,7 +1,7 @@
 # Back up, install every pending update, reboot only if needed, verify DNS.
 # DNS on the machine is down while it reboots.
 - name: Patch
-  hosts: all
+  hosts: home_hosts
   become: true
   serial: 1
   tasks:
