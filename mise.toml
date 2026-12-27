@@ -1,8 +1,8 @@
 [tools]
-uv = "0.14.0"
+uv = "latest"
 
 [tasks.setup]
-description = "Verify pinned repository tooling"
+description = "Verify repository tooling"
 run = "uv --version"
 
 [tasks.test]

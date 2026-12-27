@@ -120,7 +120,7 @@ tools:
   shared: {}
   personal:
     shared:
-      demo: {package: "forgejo:example/demo", version: "1.0", options: {bin: demo}}
+      demo: {package: "forgejo:example/demo", version: latest, options: {bin: demo}}
       claude: {version: "1.0"}
     desktop: {desktop-only: {version: "1.0"}}
     server: {}
@@ -181,6 +181,8 @@ test ! -e "$HOME/.agents/skills/work-only"
 mv "$HOME" "$tmp/minimal"
 mkdir -p "$HOME"/{.codex,.claude}
 mv "$tmp/minimal/.dotfiles" "$HOME/"
+# Debian resets PATH in /etc/profile, and its default profile adds this again.
+echo "PATH=\"$tmp/bin:\$HOME/.local/bin:\$PATH\"" > "$HOME/.bash_profile"
 cat > "$HOME/.codex/config.toml" <<'TOML'
 # preserve comments
 [mcp_servers.desktop]
@@ -192,8 +194,16 @@ echo '{"providerInstances":{"existing":{"driver":"codex"}},"idleCompaction":"nev
 cat > "$tmp/bin/mise" <<'SH'
 #!/usr/bin/env bash
 set -eu
-[[ ${2#--tool=} == "forgejo:example/demo[bin=demo]@1.0" ]]
-bin="$HOME/.local/share/mise/installs/demo/1.0/demo"
+newest=$(cat "$HOME/newest" 2>/dev/null || echo 1.0)
+case "$1" in
+  latest)
+    [[ ! -e $HOME/offline ]] || [[ $2 == --installed ]] || exit 1
+    [[ ${*: -1} == "forgejo:example/demo[bin=demo]" ]]; echo "$newest"; exit ;;
+  prune) [[ "$*" == "prune --tools --yes forgejo:example/demo" ]]; touch "$HOME/pruned"; exit ;;
+esac
+version=${2##*@}
+[[ ${2#--tool=} == "forgejo:example/demo[bin=demo]@$version" ]]
+bin="$HOME/.local/share/mise/installs/demo/$version/demo"
 case "$1" in
   which) [[ -f $bin ]] || { echo "demo is not installed" >&2; exit 1; }; echo "$bin" ;;
   install) mkdir -p "$(dirname "$bin")"; printf '#!/bin/sh\nexit 2\n' > "$bin"; chmod +x "$bin" ;;
@@ -228,6 +238,36 @@ run_profile audit fixture --tags tools
 grep -Eq 'changed=[1-9]' "$tmp/report"
 test ! -e "$HOME/.local/share/mise/installs/demo/1.0/demo"
 run_profile apply fixture --tags tools
+# A new upstream release is drift, and applying moves to it without a dotfiles change.
+echo 1.1 > "$HOME/newest"
+run_profile audit fixture --tags tools
+grep -Eq 'changed=[1-9]' "$tmp/report"
+readlink "$HOME/.local/bin/demo" | grep -q /1.0/
+rm -f "$HOME/pruned"
+run_profile apply fixture --tags tools
+readlink "$HOME/.local/bin/demo" | grep -q /1.1/
+grep -qx '"forgejo:example/demo\[bin=demo\]" = "1.1"' "$HOME/.config/mise/conf.d/agent-tools.toml"
+test -e "$HOME/pruned"
+# Without the network, the installed release is enough.
+touch "$HOME/offline"
+run_profile audit fixture --tags tools
+grep -q 'changed=0' "$tmp/report"
+rm "$HOME/offline" "$HOME/newest"
+run_profile apply fixture --tags tools
+# A copy that only a login shell puts first is drift too.
+mkdir "$HOME/other"
+cp "$HOME/.local/share/mise/installs/demo/1.0/demo" "$HOME/other/demo"
+cp "$HOME/.bash_profile" "$tmp/bash_profile"
+echo 'PATH="$HOME/other:$PATH"' >> "$HOME/.bash_profile"
+run_profile audit fixture --tags tools
+grep -Eq 'changed=[1-9]' "$tmp/report"
+if run_profile apply fixture --tags tools > "$tmp/expected-error" 2>&1; then
+  echo 'Unexpectedly accepted a command shadowed in login shells' >&2
+  exit 1
+fi
+grep -q 'in a login shell' "$tmp/expected-error"
+mv "$tmp/bash_profile" "$HOME/.bash_profile"
+rm -r "$HOME/other"
 test -f "$HOME/.claude/skills/local/SKILL.md"
 test -f "$HOME/.gemini/config/skills/external/SKILL.md"
 test ! -e "$HOME/.gemini/config/skills/local"

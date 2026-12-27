@@ -7,18 +7,18 @@
     catalog: "{{ (lookup('ansible.builtin.file', agent_dotfiles ~ '/.chezmoidata/tools.yaml') | from_yaml).tools }}"
     disabled_commands: "{{ agent_commands.keys() | difference(providers) | map('extract', agent_commands) | list }}"
 
-- name: Require an exact version for each shared server package
+- name: Require a version or latest for each shared server package
   ansible.builtin.assert:
     that:
       - item.value.version is string
-      - item.value.version is match('^[0-9]+[.][0-9]+([.][0-9]+)*([+-][a-zA-Z0-9.-]+)?$')
+      - item.value.version is match('^(latest|[0-9]+([.][0-9]+)*([+-][a-zA-Z0-9.-]+)?)$')
     quiet: true
-    fail_msg: "Pin {{ item.key }} to a release in tools.yaml before installing."
+    fail_msg: "Set {{ item.key }} to latest or to a version in tools.yaml before installing."
   loop: "{{ server_tools | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
 
-- name: Resolve pinned mise packages except commands owned by the host
+- name: Select mise packages except commands owned by the host
   ansible.builtin.set_fact:
     agent_mise_packages: "{{ agent_mise_packages | default({}) | combine({item.key: package}) }}"
   vars:

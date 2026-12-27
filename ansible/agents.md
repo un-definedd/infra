@@ -29,7 +29,7 @@ Use `--tags settings`, `--tags skills`, `--tags tools` or `--tags t3code` to sel
 The agent commands skip the home Vault and home roles. `audit` and `apply`
 never change SSH, firewalls, service units, system packages, provider logins,
 project trust or MCP registrations. `bootstrap` additionally installs user-local
-tooling (`mise`, pinned provider CLIs and optionally the T3 Code user service)
+tooling (`mise`, provider CLIs and optionally the T3 Code user service)
 for one explicitly enrolled host. Provider authentication and project
 dependencies remain separate.
 
@@ -77,11 +77,12 @@ from an empty instance to a ready coding host without T3OS:
    - Waits for `cloud-init status --wait` when present.
    - Verifies a supported Linux architecture (`x86_64` or `aarch64`) and
      `~/.local/bin` on `PATH`.
-   - Installs a SHA-256-verified `mise` binary into `~/.local/bin/mise` if absent.
-   - Optionally installs the SHA-256-verified `t3` CLI bundle into
+   - Installs the newest `mise` into `~/.local/bin/mise` if absent, checked against
+     the checksums of its release.
+   - Optionally installs the newest stable `t3` CLI bundle, checked the same way, into
      `~/.local/share/t3-releases/` (`agent_bootstrap_t3code: true` by default in
      [group_vars/bootstrap_hosts.yml](inventories/agents/group_vars/bootstrap_hosts.yml)).
-   - Installs pinned CLIs for the selected `agent_providers` plus `agent-browser`
+   - Installs CLIs for the selected `agent_providers` plus `agent-browser`
      via `mise`, applies agent settings, skills, and T3 Code server preferences.
    - Installs and starts the `t3code.service` user unit without interactive
      pairing (when `agent_bootstrap_t3code: true`).
@@ -103,10 +104,18 @@ from the dotfiles checkout. The role selects `tools.shared`, then
 entries stay on the controller. Ansible filters disabled providers before
 installing any commands. The server needs neither chezmoi nor an age identity.
 
-Add a pinned command to `personal.shared` for both desktop and server, or
-`personal.server` for all personal servers. For example, `tool: {version: "1.2.3"}`
+Add a command to `personal.shared` for both desktop and server, or
+`personal.server` for all personal servers. For example, `tool: {version: latest}`
 uses the command name as its mise package. Set `package` for aliases and
 `options` for simple backend options. Use a single version per server command.
+
+`latest` and partial versions such as `"26"` move by themselves. Each run asks
+mise for the newest release they allow, installs it, checks that it starts and
+then switches the link. If mise cannot reach a release list, the installed
+release stays. A new upstream release therefore counts as drift until the next
+hourly synchronization. Going back to older inputs does not undo such a move.
+To hold a tool back, set an exact version. Releases that no project and no
+running process uses are pruned.
 
 1. On Arch, run `chezmoi apply` to update the local profile.
 2. Run `./run agents audit --limit t3os --tags tools`, then
@@ -114,8 +123,9 @@ uses the command name as its mise package. Set `package` for aliases and
 3. Publish dotfiles before publishing any dependent playbook changes.
    Synchronized hosts apply it within the hour. The Pi only reports.
 
-Missing pins count as changes even if an older executable exists.
-The role compares the selected binary to the one found on the SSH PATH.
+Missing releases count as changes even if an older executable exists.
+The role compares the selected binary to the one found on the SSH PATH and
+in an interactive login shell, which T3 Code terminals use.
 A shadowed command blocks apply until its PATH precedence is fixed.
 Removing a declaration stops management and leaves installed files intact.
 
@@ -126,14 +136,14 @@ and skills-only deployment. See [the inventory](inventories/agents/hosts.yml).
 
 - `agent_personal_tools: true` selects the catalog above. Use
   `agent_host_commands` to exempt commands maintained by native installers.
-  These receive presence checks only. For example, the existing VPS owns
-  Claude, Codex and GitHub CLI. Provider authentication stays local.
-- `agent_mise_packages` maps executable names to pinned mise packages. The
+  These receive presence checks only. No host needs this at present, T3OS
+  machines included. Provider authentication stays local.
+- `agent_mise_packages` maps executable names to mise packages with a version. The
   tools role installs missing versions under the login user and links them into
   `~/.local/bin`. Put that directory on the agent PATH. Keep the mise installs
   when pruning unused versions. Existing commands outside the mise tree
-  stop deployment for review. The Go backend needs Go and can download a
-  newer toolchain during the build. The host still owns native provider CLIs.
+  stop deployment for review. Missing packages install together, so the Go
+  backend can use the Go version from the same catalog.
 - `agent_install_claude_plugins: true` installs missing official plugins that
   are enabled in the personal manifest. Already registered plugins keep their
   activation state. The role does not add custom marketplaces.
@@ -264,6 +274,9 @@ previous version until you push a new commit or remove
   home directory. Tools and the status line are still code that later runs as
   that user. Anyone who can push to dotfiles `main` controls the host, so
   protect the Codeberg account and its keys accordingly.
+- mise updates itself every day at 04:00 India time through `mise-update.timer`,
+  which `install-sync` also sets up. It verifies the signature of each release.
+  Check with `journalctl -u mise-update`.
 - Pause with `sudo systemctl disable --now agent-sync.timer`. The Pi reports a
   stopped host after three hours.
 

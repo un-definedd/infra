@@ -37,4 +37,25 @@ ProtectControlGroups=yes
 RestrictSUIDSGID=yes
 UNIT
 "${remote[@]}" 'sudo -n tee /etc/systemd/system/agent-sync.timer >/dev/null' < agent-sync.timer
-"${remote[@]}" 'set -e; sudo -n systemctl daemon-reload; sudo -n systemctl start agent-sync.service; sudo -n systemctl enable --now agent-sync.timer; systemctl show agent-sync.service -p Result; cat /var/lib/agent-sync/status.json'
+"${remote[@]}" 'sudo -n tee /etc/systemd/system/mise-update.service >/dev/null' <<UNIT
+[Unit]
+Description=Update mise itself
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=${login[0]}
+Environment=PATH=${login[2]}
+ExecStart=${login[1]}/.local/bin/mise self-update --yes --no-plugins --minimum-release-age 0s
+TimeoutStartSec=10min
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=${login[1]}
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+UNIT
+"${remote[@]}" 'sudo -n tee /etc/systemd/system/mise-update.timer >/dev/null' < mise-update.timer
+"${remote[@]}" 'set -e; sudo -n systemctl daemon-reload; sudo -n systemctl start agent-sync.service; sudo -n systemctl enable --now agent-sync.timer mise-update.timer; systemctl show agent-sync.service -p Result; cat /var/lib/agent-sync/status.json'

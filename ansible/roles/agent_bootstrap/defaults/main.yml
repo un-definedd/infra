@@ -2,12 +2,3 @@ bootstrap_architectures:
   x86_64: x64
   aarch64: arm64
 bootstrap_arch: "{{ bootstrap_architectures[ansible_facts.architecture] }}"
-bootstrap_mise_version: "2026.12.18"
-bootstrap_mise_sha256:
-  x64: a893a2fe6f59886986587b6aaa982cd0d7f978eba68b30a5e0959ad564183438
-  arm64: e8588cfda7830a6970146e1de6d23dd4d8f5d8ad03c29555df485cec5ab64c67
-bootstrap_t3_version: "0.1.18"
-bootstrap_t3_sha256:
-  x64: f0e117ca1fd9319a6161db432f99db7f51ef26d59e1efdb5dd3001eab97f75b2
-  arm64: 2ca70437fa3e5ab01db0c9f97a8d4a8e9cd5f774815522816536f1ba6ed09bb5
-bootstrap_t3_dir: "{{ ansible_facts.user_dir }}/.local/share/t3-releases/{{ bootstrap_t3_version }}"

@@ -27,14 +27,26 @@
   changed_when: false
   failed_when: bootstrap_mise.rc not in [0, 1]
 
-- name: Install a verified mise binary when absent
-  ansible.builtin.get_url:
-    url: "https://github.com/jdx/mise/releases/download/v{{ bootstrap_mise_version }}/mise-v{{ bootstrap_mise_version }}-linux-{{ bootstrap_arch }}"
-    checksum: "sha256:{{ bootstrap_mise_sha256[bootstrap_arch] }}"
-    dest: ~/.local/bin/mise
-    mode: '0755'
-    timeout: 120
+- name: Install the newest mise when absent
   when: bootstrap_mise.rc == 1
+  block:
+    # This address redirects to the release, without the limits of the GitHub API.
+    - name: Find the newest mise release
+      ansible.builtin.uri:
+        url: https://github.com/jdx/mise/releases/latest
+        method: HEAD
+      register: bootstrap_mise_release
+
+    - name: Download mise and check it against the checksums of the release
+      ansible.builtin.get_url:
+        url: "{{ release }}/mise-{{ tag }}-linux-{{ bootstrap_arch }}"
+        checksum: "sha256:{{ release }}/SHASUMS256.txt"
+        dest: ~/.local/bin/mise
+        mode: '0755'
+        timeout: 120
+      vars:
+        tag: "{{ bootstrap_mise_release.url | basename }}"
+        release: "https://github.com/jdx/mise/releases/download/{{ tag }}"
 
 - name: Prepare the optional T3 Code CLI
   ansible.builtin.include_tasks: t3.yml

@@ -14,7 +14,7 @@
 #   ./run edit-secrets              change secrets.yml, which stays encrypted
 set -euo pipefail
 cd "$(dirname "$0")"
-readonly CORE="ansible-core==2.22.1"
+readonly CORE="ansible-core~=2.22.0"
 readonly KEY_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/home-server/secrets-key"
 # Hides a deprecation notice from a library inside Ansible.
 export PYTHONWARNINGS="ignore::UserWarning"

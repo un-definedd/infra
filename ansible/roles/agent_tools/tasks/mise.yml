@@ -1,3 +1,45 @@
+# Claude Code and others release daily. Without this, mise can hold back new releases.
+- name: Find the newest release that each version allows
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import json, re, subprocess, sys
+        from concurrent.futures import ThreadPoolExecutor
+        def ask(*args):
+            try:
+                done = subprocess.run(['mise', 'latest', *args], stdin=subprocess.DEVNULL,
+                                      capture_output=True, text=True, timeout=60)
+            except subprocess.TimeoutExpired:
+                return ''
+            return done.stdout.strip() if done.returncode == 0 else ''
+        def resolve(spec):
+            package, version = spec.rsplit('@', 1)
+            if re.match(r'[0-9]+[.][0-9]+[.][0-9]', version):
+                return spec
+            query = package if version == 'latest' else spec
+            # Offline or rate limited: stay on the installed release.
+            found = ask(query) or ask('--installed', query)
+            if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.+-]*', found):
+                sys.exit(f'Cannot find a release of {spec}')
+            return f'{package}@{found}'
+        wanted = json.loads(sys.argv[1])
+        specs = sorted(set(wanted.values()))
+        with ThreadPoolExecutor(6) as pool:
+            found = dict(zip(specs, pool.map(resolve, specs)))
+        print(json.dumps({name: found[spec] for name, spec in wanted.items()}))
+      - "{{ agent_mise_packages | to_json }}"
+  environment:
+    MISE_MINIMUM_RELEASE_AGE: 0s
+  register: mise_releases
+  changed_when: false
+  check_mode: false
+
+- name: Use the releases found for the rest of this run
+  ansible.builtin.set_fact:
+    agent_mise_packages: "{{ mise_releases.stdout | from_json }}"
+
 - name: Refuse to replace a user command outside the mise installation tree
   ansible.builtin.command:
     argv:
@@ -30,11 +72,13 @@
 
 - name: Install missing user packages
   ansible.builtin.command:
-    argv: [mise, install, "{{ item.item.value }}"]
-  loop: "{{ mise_before.results }}"
-  loop_control:
-    label: "{{ item.item.value }}"
-  when: item.rc != 0
+    # Together, so a package built with Go or Node finds the version installed beside it.
+    argv: "{{ ['mise', 'install'] + missing }}"
+  vars:
+    missing: "{{ mise_before.results | rejectattr('rc', 'equalto', 0) | map(attribute='item.value') | unique | list }}"
+  environment:
+    MISE_MINIMUM_RELEASE_AGE: 0s
+  when: missing | length > 0
   changed_when: true
 
 - name: Resolve the exact provider binaries independently of shell activation
@@ -67,10 +111,11 @@
     label: "{{ item.item.key }}"
   changed_when: false
 
-- name: Create the user bin directory
+- name: Create the user bin and mise configuration directories
   ansible.builtin.file:
-    path: ~/.local/bin
+    path: "{{ item }}"
     state: directory
+  loop: [~/.local/bin, ~/.config/mise/conf.d]
 
 - name: Expose the selected tools to non-interactive shells
   ansible.builtin.file:
@@ -90,10 +135,20 @@
       - python3
       - -c
       - |
-        import os, shutil, sys
-        actual = shutil.which(sys.argv[1])
-        if not actual or not os.path.samefile(actual, sys.argv[2]):
-            print(f"{sys.argv[1]} resolves to {actual}, expected {sys.argv[2]}")
+        import os, shutil, subprocess, sys
+        name, expected = sys.argv[1:]
+        # Shell startup files can put other directories first for terminals and agents only.
+        try:
+            login = subprocess.run(['bash', '-lic', 'printf "\\n%s" "$(type -P -- "$1")"', 'bash', name],
+                                   stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                   timeout=30, start_new_session=True).stdout.splitlines()
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            sys.exit(f"Cannot start a login shell: {type(exc).__name__}")
+        found = {'SSH': shutil.which(name), 'a login shell': login[-1] if login else None}
+        wrong = [f"{name} resolves to {path or 'nothing'} in {where}, expected {expected}"
+                 for where, path in found.items() if not path or not os.path.samefile(path, expected)]
+        if wrong:
+            print('\n'.join(wrong))
             sys.exit(1)
       - "{{ item.item.key }}"
       - "{{ item.stdout }}"
@@ -105,3 +160,24 @@
   check_mode: false
   changed_when: resolved_command.rc == 1
   failed_when: resolved_command.rc != 0 and not ansible_check_mode
+
+- name: Record the current releases for mise
+  ansible.builtin.blockinfile:
+    path: ~/.config/mise/conf.d/agent-tools.toml
+    create: true
+    mode: '0644'
+    marker: "# {mark} home-server/ansible, from dotfiles home/.chezmoidata/tools.yaml"
+    block: |
+      [tools]
+      {% for spec in agent_mise_packages.values() | unique | sort %}
+      {{ spec.rsplit('@', 1)[0] | to_json }} = {{ spec.rsplit('@', 1)[1] | to_json }}
+      {% endfor %}
+
+# mise keeps versions that a project config selects or a running process uses.
+- name: Remove releases that nothing uses any more
+  ansible.builtin.command:
+    argv: "{{ ['mise', 'prune', '--tools', '--yes'] + packages }}"
+  vars:
+    packages: "{{ agent_mise_packages.values() | map('regex_replace', '(\\[.*\\])?@[^@]*$', '') | unique | list }}"
+  when: mise_before.results | rejectattr('rc', 'equalto', 0) | list | length > 0
+  changed_when: false

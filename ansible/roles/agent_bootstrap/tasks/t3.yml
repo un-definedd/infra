@@ -6,7 +6,17 @@
 
 - name: Install T3 Code only when absent
   when: bootstrap_t3.rc == 1
+  vars:
+    tag: "{{ bootstrap_t3_release.url | basename }}"
+    release: "https://github.com/pingdotgg/t3code/releases/download/{{ tag }}"
+    bootstrap_t3_dir: "{{ ansible_facts.user_dir }}/.local/share/t3-releases/{{ tag[1:] }}"
   block:
+    - name: Find the newest stable T3 Code release
+      ansible.builtin.uri:
+        url: https://github.com/pingdotgg/t3code/releases/latest
+        method: HEAD
+      register: bootstrap_t3_release
+
     - name: Create a release directory
       ansible.builtin.file:
         path: "{{ bootstrap_t3_dir }}"
@@ -14,8 +24,8 @@
 
     - name: Download the verified Linux bundle
       ansible.builtin.get_url:
-        url: "https://github.com/pingdotgg/t3code/releases/download/v{{ bootstrap_t3_version }}/t3-{{ bootstrap_t3_version }}-linux-{{ bootstrap_arch }}.tar.gz"
-        checksum: "sha256:{{ bootstrap_t3_sha256[bootstrap_arch] }}"
+        url: "{{ release }}/t3-{{ tag[1:] }}-linux-{{ bootstrap_arch }}.tar.gz"
+        checksum: "sha256:{{ release }}/SHA256SUMS"
         dest: "{{ bootstrap_t3_dir }}/release.tar.gz"
         mode: '0600'
         timeout: 120

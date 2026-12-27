@@ -6,6 +6,7 @@
 #   sudo bash t3os-vps.sh --check        only look, change nothing
 #   sudo bash t3os-vps.sh                install (asks first, reboots at the end)
 #   sudo t3os-vps status                 how far it is
+#   sudo bash t3os-vps.sh --stage DIR    write the changed release to DIR, to compare during an update
 #
 # Options:
 #   --user NAME       login user that the agents run as. Default: the user who ran sudo.
@@ -21,6 +22,9 @@
 #   - no Wi-Fi setup and no hardware watchdog
 #   - Ubuntu's own kernel stays, unless you use --kernel
 #   - no "install completed" ping to the t3os project
+#   - no developer tools (Claude Code, Codex, gh, node, bun, uv, Go, Rust...) and no updater
+#     for them. They come from dotfiles through mise, with ansible/run agents
+#   - private addresses get no special access on the internet interface
 set -Eeuo pipefail
 umask 022
 
@@ -95,7 +99,7 @@ EOF
 
 # --------------------------------------------------------------------- options
 
-user='' hostname='' kernel=0 yes=0 check=0 verify=0
+user='' hostname='' stage='' kernel=0 yes=0 check=0 verify=0
 while (($#)); do
   case $1 in
     status) status; exit ;;
@@ -106,11 +110,24 @@ while (($#)); do
     --yes) yes=1 ;;
     --check) check=1 ;;
     --verify-release) verify=1 ;;
+    --stage) stage=${2:?--stage needs a folder}; shift ;;
     -h | --help) sed -n '2,/^set -E/{/^set -E/d;s/^# \{0,1\}//;p}' "$0"; exit ;;
     *) fail "unknown option $1. See --help" ;;
   esac
   shift
 done
+
+# The SSH ports to keep open, and the interfaces that lead to the internet.
+detect_network() {
+  sshd -t || fail "cannot validate the current SSH configuration"
+  mapfile -t ports < <(sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' | sort -un)
+  # With socket activation, the port can also come from ssh.socket.
+  mapfile -t -O "${#ports[@]}" ports < <(systemctl show -p Listen --value ssh.socket 2>/dev/null | { grep -oE ':[0-9]+ ' || true; } | tr -d ': ' | sort -un)
+  mapfile -t ports < <(printf '%s\n' 22 "${ports[@]}" | grep -E '^[0-9]+$' | sort -un)
+  mapfile -t uplinks < <({ ip -o route show default; ip -6 -o route show default; } 2>/dev/null |
+    { grep -oP '\bdev \K[a-zA-Z0-9_.-]+' || true; } | sort -u)
+  ((${#uplinks[@]})) || fail "there is no default route, so the internet interface is unknown"
+}
 
 prepare_release() {
   say "Downloading t3os $VERSION"
@@ -134,9 +151,18 @@ prepare_release() {
   # A provider can pause a VM for longer than 30 s. The watchdog would then reset it.
   edit "$root/etc/systemd/system.conf.d/90-t3os.conf" 'RuntimeWatchdogSec' '/WatchdogSec/d; /^# Reboot the box/d'
   edit "$root/etc/t3os/firewall.nft" 'elements = { 22 } }' "s/elements = { 22 } }/elements = { $(IFS=,; echo "${ports[*]}") } }/"
+  # Strangers can share the provider's network, also with private addresses. Containers and a
+  # separate private interface keep their access.
+  local wan
+  wan=$(printf '"%s", ' "${uplinks[@]}")
+  edit "$root/etc/t3os/firewall.nft" '    ip saddr @private4 accept' "s/^    ip saddr @private4 accept/    iifname != { ${wan%, } } ip saddr @private4 accept/"
+  edit "$root/etc/t3os/firewall.nft" '    ip6 saddr @private6 accept' "s/^    ip6 saddr @private6 accept/    iifname != { ${wan%, } } ip6 saddr @private6 accept/"
+  own_tools
   edit "$root/etc/t3os/AGENTS.md" 'on the computer that they used for the setup' 's/ on the computer that they used for the setup/ on this server/'
   cat >>"$root/etc/t3os/AGENTS.md" <<EOF
 - This is a rented server (VPS). t3os was put on a running Ubuntu with \`t3os-vps\`, not with its installer. So there is no LVM, \`/home\` is on the root disk, and there is no Wi-Fi and no hardware watchdog. This is not a fault.
+- Developer tools and their versions come from the user's dotfiles (\`home/.chezmoidata/tools.yaml\`) through mise. Do not install or update them with apt, npm or an install script. For a tool that one project needs, use its \`mise.toml\`. For any other, ask your user to add it to the dotfiles.
+- On the internet interface, private addresses are refused like all others. Use Tailscale to reach a port.
 - Do not change \`/etc/netplan\`, the SSH settings or the firewall without a yes from your user. A mistake there locks everybody out.
 EOF
   # Some providers start the kernel without GRUB. First boot would then try again forever.
@@ -163,12 +189,73 @@ EOF
     "$root/etc/networkd-dispatcher/routable.d/50-t3os-wifi-powersave" "$root/etc/update-motd.d/01-t3os"
 }
 
+# Developer tools belong to dotfiles and mise. Take them out of the release, so that neither
+# first boot nor a later t3os-desktop-setup brings a second copy.
+own_tools() {
+  local boot=$root/usr/local/sbin/t3os-firstboot lib=$root/usr/local/lib/t3os/packages.sh
+  edit "$lib" 'base_packages=(git gh git-lfs' 's/^base_packages=(git gh git-lfs/base_packages=(git tig git-lfs/'
+  edit "$lib" 'sqlite3 golang-go avahi-daemon' 's/sqlite3 golang-go avahi-daemon/sqlite3 avahi-daemon/'
+  edit "$boot" '  add_github_source' '/^  add_github_source$/d'
+  edit "$root/etc/apt/apt.conf.d/53t3os-apps" 'site=cli.github.com' '/site=cli.github.com/d; s/Chrome, the GitHub CLI and Tailscale/Chrome and Tailscale/'
+  edit "$root/usr/local/sbin/t3os-desktop-setup" 'install "${rust_packages[@]}"' '/^# Installing Ubuntu.s Rust removes rustup/d; /rust_packages/d'
+  # Playwright's own step for these needs npx, and that arrives later.
+  edit "$boot" 'install "${base_packages[@]}"' 's/install "${base_packages\[@\]}"/install "${base_packages[@]}" "${browser_packages[@]}"/'
+  edit "$boot" ' && systemctl --user enable --now t3os-update-agents.timer' 's/ && systemctl --user enable --now t3os-update-agents.timer//'
+  rm "$root/etc/systemd/user/t3os-update-agents.service" "$root/etc/systemd/user/t3os-update-agents.timer" \
+    "$root/usr/local/bin/t3os-update-agents"
+  edit "$t/bin/t3os-doctor" 'return WARN, f"hourly CLI updates are off.' 's/return WARN, f"hourly CLI updates are off.*/return SKIP, "Claude Code and Codex are updated with mise"/'
+  edit "$root/etc/t3os/AGENTS.md" 'If a tool is missing, install it: `sudo apt-get install -y <package>`.' 's/If a tool is missing, install it: /If a system package is missing, install it: /'
+  # The agent screens need no `claude` command, only its entry for the desktop MCP server.
+  edit "$t/stick/desktop.sh" 'claude mcp add --scope user desktop' "s|^r .*claude mcp add --scope user desktop.*|r 'python3 -' <\"\$here/claude-mcp.py\"|"
+  edit "$t/stick/desktop.sh" 'claude mcp get desktop' '/claude mcp get desktop/d'
+  cat >"$t/stick/claude-mcp.py" <<'EOF'
+import json, os
+from pathlib import Path
+path = Path.home() / ".claude.json"
+data = json.loads(path.read_text()) if path.exists() else {}
+data.setdefault("mcpServers", {})["desktop"] = {
+    "type": "stdio", "command": "/usr/bin/python3",
+    "args": ["/usr/local/lib/t3os/desktop_mcp.py"], "env": {}}
+new = path.with_name(".claude.json.t3os")
+with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
+    json.dump(data, file, indent=2)
+os.replace(new, path)
+print("claude desktop MCP: ok")
+EOF
+}
+
 # Exercise the release-specific edits without root, apt or contact with a target.
 if ((verify)); then
-  ports=(22 2222)
+  ports=(22 2222) uplinks=(eth0 ens3)
   prepare_release
   grep -qx "version=$VERSION" "$t/VERSION"
   grep -Fq 'elements = { 22,2222 }' "$root/etc/t3os/firewall.nft"
+  grep -Fq 'iifname != { "eth0", "ens3" } ip saddr @private4 accept' "$root/etc/t3os/firewall.nft"
+  grep -Fq 'iifname != { "eth0", "ens3" } ip6 saddr @private6 accept' "$root/etc/t3os/firewall.nft"
+  # Nothing that still runs may install or update a developer tool.
+  if grep -rnE 'update-agents\.timer|cli\.github\.com' "$root/etc" "$root/usr/local/sbin" ||
+     grep -nE '^ *(add_github_source|.*rust_packages)' "$root/usr/local/sbin/"* ||
+     grep -nE 'claude mcp' "$t/stick/desktop.sh"; then
+    fail "a developer tool is still part of the release"
+  fi
+  (
+    # shellcheck source=/dev/null disable=SC2154
+    . "$root/usr/local/lib/t3os/packages.sh"
+    for package in "${base_packages[@]}"; do
+      [[ $package != @(gh|golang*|nodejs|npm|cargo|rustc) ]] || fail "$package is still in base_packages"
+    done
+    ((${#browser_packages[@]}))
+  )
+  for name in claude codex tools; do
+    grep -qE "^ *(try_)?step $name " "$root/usr/local/sbin/t3os-firstboot" || fail "first boot has no step $name to skip"
+  done
+  HOME=$work python3 "$t/stick/claude-mcp.py"
+  HOME=$work python3 "$t/stick/claude-mcp.py"
+  grep -q desktop_mcp.py "$work/.claude.json"
+  python3 - "$t/bin/t3os-doctor" <<'EOF'
+import ast, sys
+ast.parse(open(sys.argv[1]).read())
+EOF
   grep -Fq 'This is a rented server' "$root/etc/t3os/AGENTS.md"
   grep -Fq '|| update-grub' "$root/usr/local/sbin/t3os-firstboot"
   if grep -Eq '^HostKey ' "$root/etc/ssh/sshd_config.d/00-t3os.conf" ||
@@ -181,6 +268,8 @@ if ((verify)); then
     grep -q '^kernel_package=linux-image' "$root/usr/local/lib/t3os/packages.sh"
   fi
   bash -n "$root/usr/local/sbin/t3os-firstboot"
+  bash -n "$root/usr/local/sbin/t3os-desktop-setup"
+  bash -n "$root/usr/local/lib/t3os/packages.sh"
   bash -n "$t/stick/desktop.sh"
   echo "Verified t3os $VERSION archive and VPS patches (kernel=$kernel)."
   exit 0
@@ -196,6 +285,14 @@ os=$(. /etc/os-release && echo "$ID $VERSION_ID") # in a subshell, because that 
 [[ -d /run/systemd/system ]] || fail "systemd is not running here"
 if systemd-detect-virt --quiet --container && [[ ${T3OS_VPS_TEST:-} != 1 ]]; then
   fail "this is a container. t3os needs a real machine or a full VM (KVM)"
+fi
+if [[ -n $stage ]]; then
+  [[ ! -e $stage ]] || fail "$stage already exists"
+  detect_network
+  prepare_release
+  cp -R "$t" "$stage"
+  echo "Wrote t3os $VERSION with the changes for this server to $stage. Nothing was installed."
+  exit 0
 fi
 [[ ! -e $STATE/done ]] || { status; fail "t3os is already installed here"; }
 
@@ -218,11 +315,7 @@ hostname=${hostname:-$(hostname -s)}
 hostname=${hostname,,}
 [[ $hostname =~ ^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$ ]] || fail "'$hostname' is not a valid host name. Use --hostname with a-z, 0-9 and -"
 
-sshd -t || fail "cannot validate the current SSH configuration"
-mapfile -t ports < <(sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' | sort -un)
-# With socket activation, the port can also come from ssh.socket.
-mapfile -t -O "${#ports[@]}" ports < <(systemctl show -p Listen --value ssh.socket 2>/dev/null | grep -oE ':[0-9]+ ' | tr -d ': ' | sort -un)
-mapfile -t ports < <(printf '%s\n' 22 "${ports[@]}" | grep -E '^[0-9]+$' | sort -un)
+detect_network
 
 ram=$(awk '/^MemTotal/ { print int($2 / 1048576 + 0.99) }' /proc/meminfo)
 free=$(($(df --output=avail -B1 / | tail -n 1) / 1073741824))
@@ -248,6 +341,7 @@ t3os $VERSION on this server
   Host name:         $hostname
   SSH:               keys only, port ${ports[*]}
   Firewall:          the internet reaches only SSH and Tailscale. ufw is turned off
+  Developer tools:   none. Install them with ansible/run agents afterwards
   Swap:              $( ((swap > 0)) && echo "a new $swap GB file" || echo "stays as it is")
   Kernel:            $( ((kernel)) && echo "Linux 7.3 from Ubuntu 26.10" || echo "Ubuntu's own")
   Memory and disk:   $ram GB RAM, $free of $disk GB free
@@ -341,6 +435,7 @@ if [[ ! -e $STATE/history.jsonl ]]; then
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$VERSION" "$commit" "$build" >"$STATE/history.jsonl"
 fi
 touch "$STATE/storage.done" # its storage step needs the disk layout of the installer
+touch "$STATE"/{claude,codex,tools}.done "$STATE/tools.log" # dotfiles and mise own these
 
 cat >/etc/systemd/system/t3os-vps-finish.service <<EOF
 [Unit]
@@ -388,5 +483,6 @@ cat <<EOF
 It runs in the background, so you can disconnect at any time. After the reboot:
   ssh $user@<this server>
   sudo t3os-vps status
+Then install the developer tools from your own computer. See provisioning/t3os/README.md
 EOF
 [[ ! -t 1 ]] || { echo "Following the log. Ctrl+C stops only this view."; exec journalctl -n 0 -o cat -fu t3os-firstboot.service; }

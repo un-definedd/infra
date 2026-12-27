@@ -1,0 +1,10 @@
+[Unit]
+Description=Update mise itself every night in India
+
+[Timer]
+# Between two hourly synchronizations, which start at ten past in Europe.
+OnCalendar=*-*-* 04:00:00 Asia/Kolkata
+Persistent=true
+
+[Install]
+WantedBy=timers.target
