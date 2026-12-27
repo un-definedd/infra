@@ -1,0 +1,30 @@
+# Only these preferences can leave the controller. Authentication, trust,
+# plugins, hook approvals and native tools belong to the target.
+- name: Reconcile selected preferences without copying user configuration files
+  agent_settings:
+    settings: "{{ portable | dict2items | selectattr('key', 'in', providers) | items2dict }}"
+  vars:
+    manifest: "{{ (lookup('ansible.builtin.file', agent_dotfiles ~ '/.chezmoitemplates/personal/agents.yaml') | from_yaml).agents }}"
+    portable:
+      claude:
+        model: "{{ manifest.claude.model }}"
+        theme: "{{ manifest.claude.theme }}"
+        autoMemoryEnabled: "{{ manifest.claude.autoMemoryEnabled }}"
+        awaySummaryEnabled: "{{ manifest.claude.awaySummaryEnabled }}"
+        cleanupPeriodDays: "{{ manifest.claude.cleanupPeriodDays }}"
+        modelSettings: "{{ {manifest.claude.model: {'effortLevel': manifest.claude.modelSettings[manifest.claude.model].effortLevel}} }}"
+        statusLine:
+          type: "{{ manifest.claude.statusLine.type }}"
+          command: "{{ manifest.claude.statusLine.command }}"
+      codex:
+        model: "{{ manifest.codex.model }}"
+        model_reasoning_effort: "{{ manifest.codex.model_reasoning_effort }}"
+        history:
+          persistence: "{{ manifest.codex.history.persistence }}"
+      antigravity:
+        historySize: "{{ manifest.antigravity.historySize }}"
+  register: agent_settings_result
+
+- name: Report preference names and any local conflicts
+  ansible.builtin.debug:
+    msg: "{{ agent_settings_result.report }}"

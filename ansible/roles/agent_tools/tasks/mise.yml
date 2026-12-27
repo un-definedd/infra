@@ -1,0 +1,64 @@
+- name: Refuse to replace a user command outside the mise installation tree
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import json, os, pathlib, re, sys
+        home = pathlib.Path.home()
+        installs = pathlib.Path(os.getenv('MISE_DATA_DIR', home / '.local/share/mise')) / 'installs'
+        for name in json.loads(sys.argv[1]):
+            if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]*', name):
+                sys.exit("Invalid command name")
+            path = home / '.local/bin' / name
+            if path.is_symlink() and path.resolve().is_relative_to(installs.resolve()):
+                continue
+            if path.is_symlink() or path.exists():
+                sys.exit(f"Review existing command at {path} before enabling mise management")
+      - "{{ agent_mise_packages.keys() | list | to_json }}"
+  changed_when: false
+  check_mode: false
+
+- name: Check the executable for each selected mise package
+  ansible.builtin.command:
+    argv: [mise, which, "--tool={{ item.value }}", "{{ item.key }}"]
+  loop: "{{ agent_mise_packages | dict2items }}"
+  register: mise_before
+  check_mode: false
+  changed_when: false
+  failed_when: mise_before.rc != 0 and 'is not installed' not in mise_before.stderr
+
+- name: Install missing user packages
+  ansible.builtin.command:
+    argv: [mise, install, "{{ item.item.value }}"]
+  loop: "{{ mise_before.results }}"
+  loop_control:
+    label: "{{ item.item.value }}"
+  when: item.rc != 0
+  changed_when: true
+
+- name: Resolve the exact provider binaries independently of shell activation
+  ansible.builtin.command:
+    argv: [mise, which, "--tool={{ item.value }}", "{{ item.key }}"]
+  loop: "{{ agent_mise_packages | dict2items }}"
+  register: mise_after
+  check_mode: false
+  changed_when: false
+  failed_when: mise_after.rc != 0 and not ansible_check_mode
+
+- name: Create the user bin directory
+  ansible.builtin.file:
+    path: ~/.local/bin
+    state: directory
+
+- name: Expose the selected tools to non-interactive shells
+  ansible.builtin.file:
+    path: "~/.local/bin/{{ item.item.key }}"
+    src: "{{ item.stdout }}"
+    state: link
+    force: false
+    follow: false
+  loop: "{{ mise_after.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when: item.rc == 0

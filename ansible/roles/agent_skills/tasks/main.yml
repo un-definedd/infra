@@ -1,0 +1,10 @@
+- name: Reconcile shared skills and relative provider links
+  agent_skills:
+    operation: deploy
+    skills: "{{ collected.skills }}"
+  register: deployed
+  no_log: "{{ not ansible_check_mode }}"
+
+- name: Report missing, outdated and locally modified skills
+  ansible.builtin.debug:
+    msg: "{{ deployed.report }}"

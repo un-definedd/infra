@@ -1,0 +1,13 @@
+- name: Hash declared skill trees without uploading them
+  agent_skills:
+    operation: lock
+    dotfiles: "{{ agent_dotfiles }}"
+    source: "{{ agent_skill_source }}"
+    manifest: "{{ agent_skill_manifest }}"
+  register: reviewed
+
+- name: Write the controller lock for review
+  ansible.builtin.copy:
+    dest: "{{ agent_skill_lock }}"
+    content: "{{ reviewed.pins | to_nice_json(indent=2, sort_keys=true) }}\n"
+    mode: "0644"
