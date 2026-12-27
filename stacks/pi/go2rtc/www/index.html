@@ -122,7 +122,8 @@
       display: grid;
       gap: 8px;
       padding: 10px;
-      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      grid-auto-flow: dense; /* small tiles fill the gaps beside large ones */
     }
 
     .cv-grid[data-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -142,6 +143,95 @@
       .cv-cols-group { display: none; }
     }
 
+    @media (min-width: 721px) {
+      .cv-card.is-large {
+        grid-column: span 2;
+        grid-row: span 2;
+        align-self: stretch;
+        justify-self: stretch;
+      }
+    }
+
+    .cv-empty {
+      grid-column: 1 / -1;
+      margin: 0;
+      padding: 80px 16px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    /* Customize panel */
+    .cv-menu { position: relative; }
+
+    .cv-panel {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 300px;
+      max-height: calc(100vh - 90px);
+      overflow-y: auto;
+      padding: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    .cv-panel[hidden] { display: none; }
+
+    @media (max-width: 720px) {
+      .cv-menu { position: static; }
+      .cv-panel { left: 8px; right: 8px; width: auto; max-height: 65vh; }
+    }
+
+    .cv-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .cv-pick {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 4px;
+      font-size: 13px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .cv-pick:hover { background: var(--surface-hover); }
+    .cv-pick input { accent-color: var(--accent); }
+
+    .cv-save {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .cv-save label { width: 100%; font-size: 13px; font-weight: 600; }
+
+    .cv-save input {
+      width: 100%;
+      padding: 7px 10px;
+      font: inherit;
+      font-size: 16px; /* smaller text makes iOS zoom in on focus */
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+
+    .cv-save .cv-btn[hidden] { display: none; }
+    .cv-btn-danger { color: var(--danger); }
+
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
     .cv-card {
       position: relative;
       aspect-ratio: 16 / 9;
@@ -156,6 +246,9 @@
     .cv-card:hover {
       border-color: #4b5a73;
     }
+
+    .cv-card.is-dragging { opacity: 0.45; }
+    .cv-card.is-drop-target { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 
     .cv-card video-stream {
       display: block;
@@ -212,9 +305,10 @@
       bottom: 0;
       z-index: 3;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px 8px;
       padding: 22px 10px 8px;
       background: linear-gradient(to top, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0));
       pointer-events: none;
@@ -224,6 +318,7 @@
       display: flex;
       align-items: center;
       gap: 6px;
+      flex: 1 1 120px;
       min-width: 0;
       font-size: 13px;
       font-weight: 500;
@@ -282,6 +377,15 @@
     .cv-icon-btn:hover {
       background: var(--accent);
       border-color: var(--accent);
+    }
+
+    .cv-drag {
+      cursor: grab;
+      touch-action: none; /* let a finger drag the tile instead of scrolling */
+    }
+
+    @media (max-width: 720px) {
+      .cv-icon-btn[data-action="size"] { display: none; }
     }
 
     /* Fullscreen HD Modal */
@@ -353,6 +457,7 @@
 
     <div class="cv-controls">
       <div class="cv-pill-group" id="cv-groups" role="group" aria-label="Camera group"></div>
+      <div class="cv-pill-group" id="cv-layouts" role="group" aria-label="Saved layouts" style="flex-wrap: wrap;"></div>
 
       <div class="cv-pill-group cv-cols-group" id="cv-cols" role="group" aria-label="Grid columns">
         <button class="cv-btn" data-cols="auto">Auto</button>
@@ -362,9 +467,30 @@
         <button class="cv-btn" data-cols="5">5</button>
       </div>
 
-      <div class="cv-pill-group" id="cv-quality" role="group" aria-label="Grid quality">
+      <div class="cv-pill-group" id="cv-quality" role="group" aria-label="Quality for all cameras" title="Set every camera">
         <button class="cv-btn" data-quality="sub">Sub</button>
         <button class="cv-btn" data-quality="hd">HD</button>
+      </div>
+
+      <div class="cv-menu" id="cv-menu">
+        <button class="cv-btn cv-btn-outline" id="cv-panel-toggle" aria-expanded="false" aria-controls="cv-panel">Customize</button>
+        <div class="cv-panel" id="cv-panel" hidden>
+          <div class="cv-panel-head">
+            <span>Cameras</span>
+            <span>
+              <button type="button" class="cv-btn" id="cv-pick-all">All</button>
+              <button type="button" class="cv-btn" id="cv-pick-none">None</button>
+            </span>
+          </div>
+          <div id="cv-picks"></div>
+          <form class="cv-save" id="cv-save">
+            <label for="cv-name">Layout name</label>
+            <input id="cv-name" maxlength="30" required autocomplete="off" placeholder="e.g. Night watch">
+            <button type="submit" class="cv-btn is-active" id="cv-save-btn">Save layout</button>
+            <button type="button" class="cv-btn cv-btn-outline" id="cv-save-new">Save as new</button>
+            <button type="button" class="cv-btn cv-btn-danger" id="cv-delete">Delete</button>
+          </form>
+        </div>
       </div>
 
       <a class="cv-btn cv-btn-outline" href="/index.html" title="go2rtc stream list">go2rtc</a>
@@ -419,10 +545,45 @@
 
     const STREAM_MODE = 'mse,mp4,hls,mjpeg';
 
-    const state = {
-      group: localStorage.getItem('cv.group') || 'all',
+    const camById = new Map(CAMERAS.map(c => [c.id, c]));
+
+    function readJSON(key) {
+      try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+    }
+
+    // Drop anything unusable, e.g. cameras removed since the layout was saved.
+    function cleanTiles(tiles) {
+      const seen = new Set();
+      return (Array.isArray(tiles) ? tiles : [])
+        .filter(t => t && camById.has(t.id) && !seen.has(t.id) && seen.add(t.id))
+        .map(t => ({ id: t.id, quality: t.quality === 'hd' ? 'hd' : 'sub', large: Boolean(t.large) }));
+    }
+
+    function groupTiles(groupId, quality) {
+      return CAMERAS
+        .filter(c => groupId === 'all' || c.group === groupId)
+        .map(c => ({ id: c.id, quality, large: false }));
+    }
+
+    // Columns and quality used outside saved layouts.
+    const prefs = {
       cols: localStorage.getItem('cv.cols') || 'auto',
       quality: localStorage.getItem('cv.quality') || 'sub',
+    };
+
+    // Saved layouts: [{ id, name, cols, tiles: [{ id, quality, large }] }]
+    let layouts = (readJSON('cv.layouts') || [])
+      .filter(l => l && l.id && l.name)
+      .map(l => ({ id: l.id, name: l.name, cols: l.cols || 'auto', tiles: cleanTiles(l.tiles) }));
+
+    // What is on screen now, including changes not saved to a layout.
+    const savedView = readJSON('cv.view');
+    const state = {
+      layoutId: layouts.some(l => l.id === savedView?.layoutId) ? savedView.layoutId : null,
+      cols: savedView?.cols || prefs.cols,
+      tiles: savedView
+        ? cleanTiles(savedView.tiles)
+        : groupTiles(localStorage.getItem('cv.group') || 'all', prefs.quality),
       modalCamIndex: -1,
       modalQuality: 'hd',
     };
@@ -430,8 +591,15 @@
     const gridEl = document.getElementById('cv-grid');
     const countEl = document.getElementById('cv-count');
     const groupsEl = document.getElementById('cv-groups');
+    const layoutsEl = document.getElementById('cv-layouts');
     const colsEl = document.getElementById('cv-cols');
     const qualityEl = document.getElementById('cv-quality');
+
+    const menuEl = document.getElementById('cv-menu');
+    const panelEl = document.getElementById('cv-panel');
+    const panelToggleEl = document.getElementById('cv-panel-toggle');
+    const picksEl = document.getElementById('cv-picks');
+    const nameEl = document.getElementById('cv-name');
 
     const modalEl = document.getElementById('cv-modal');
     const modalBodyEl = document.getElementById('cv-modal-body');
@@ -440,9 +608,15 @@
     const modalQualityEl = document.getElementById('cv-modal-quality');
 
     function visibleCameras() {
-      return state.group === 'all'
-        ? CAMERAS
-        : CAMERAS.filter(c => c.group === state.group);
+      return state.tiles.map(t => camById.get(t.id));
+    }
+
+    function activeLayout() {
+      return layouts.find(l => l.id === state.layoutId);
+    }
+
+    function isModified(layout) {
+      return layout.cols !== state.cols || JSON.stringify(layout.tiles) !== JSON.stringify(state.tiles);
     }
 
     function createPlayer(streamName, { controls = false, audio = false, lazy = false } = {}) {
@@ -472,78 +646,236 @@
       a.remove();
     }
 
-    function renderGroupButtons() {
-      groupsEl.innerHTML = '';
-      for (const g of GROUPS) {
-        const btn = document.createElement('button');
-        btn.className = 'cv-btn' + (state.group === g.id ? ' is-active' : '');
-        btn.textContent = g.label;
-        btn.addEventListener('click', () => {
-          state.group = g.id;
-          localStorage.setItem('cv.group', g.id);
-          renderAll();
-        });
-        groupsEl.appendChild(btn);
-      }
+    function pill(label, active, onClick) {
+      const btn = document.createElement('button');
+      btn.className = 'cv-btn' + (active ? ' is-active' : '');
+      btn.setAttribute('aria-pressed', active);
+      btn.textContent = label;
+      btn.addEventListener('click', onClick);
+      return btn;
     }
 
-    function syncControlStates() {
+    function renderControls() {
+      const shape = tiles => tiles.map(t => t.id + t.large).join();
+      groupsEl.replaceChildren(...GROUPS.map(g => pill(
+        g.label,
+        !state.layoutId && shape(state.tiles) === shape(groupTiles(g.id)),
+        () => {
+          state.layoutId = null;
+          state.cols = prefs.cols;
+          state.tiles = groupTiles(g.id, prefs.quality);
+          update();
+        },
+      )));
+
+      layoutsEl.style.display = layouts.length ? '' : 'none';
+      layoutsEl.replaceChildren(...layouts.map(l => {
+        const active = l.id === state.layoutId;
+        const modified = active && isModified(l);
+        const btn = pill(l.name + (modified ? ' *' : ''), active, () => {
+          state.layoutId = l.id;
+          state.cols = l.cols;
+          state.tiles = structuredClone(l.tiles);
+          update();
+        });
+        if (modified) btn.title = 'Unsaved changes. Click to go back to the saved layout.';
+        return btn;
+      }));
+
       gridEl.dataset.cols = state.cols;
       for (const btn of colsEl.querySelectorAll('button')) {
         btn.classList.toggle('is-active', btn.dataset.cols === state.cols);
       }
       for (const btn of qualityEl.querySelectorAll('button')) {
-        btn.classList.toggle('is-active', btn.dataset.quality === state.quality);
+        btn.classList.toggle('is-active',
+          state.tiles.length > 0 && state.tiles.every(t => t.quality === btn.dataset.quality));
       }
+      for (const box of picksEl.querySelectorAll('input')) {
+        box.checked = state.tiles.some(t => t.id === box.value);
+      }
+
+      const layout = activeLayout();
+      document.getElementById('cv-save-btn').textContent = layout ? 'Save changes' : 'Save layout';
+      document.getElementById('cv-save-new').hidden = !layout;
+      document.getElementById('cv-delete').hidden = !layout;
     }
 
-    function renderGrid() {
-      const cams = visibleCameras();
-      countEl.textContent = `(${cams.length})`;
-      gridEl.innerHTML = '';
+    // Camera id -> { el, player, quality }. Cards are reused so that a change to
+    // one tile does not reconnect the other streams.
+    const cards = new Map();
 
-      cams.forEach((cam, idx) => {
-        const card = document.createElement('article');
-        card.className = 'cv-card';
-        card.tabIndex = 0;
-        card.setAttribute('aria-label', `Open ${cam.name} in HD`);
+    function closePlayer(player) {
+      player.remove();
+      // go2rtc otherwise keeps a removed stream open for another 5 seconds.
+      if (player.video) player.ondisconnect();
+    }
 
-        const player = createPlayer(`${cam.id}_${state.quality}`, { controls: false, audio: false, lazy: true });
-        card.appendChild(player);
-
-        const footer = document.createElement('div');
-        footer.className = 'cv-card-footer';
-        footer.innerHTML = `
+    function createCard(cam) {
+      const el = document.createElement('article');
+      el.className = 'cv-card';
+      el.tabIndex = 0;
+      el.dataset.id = cam.id;
+      el.setAttribute('aria-label', `Open ${cam.name} in HD`);
+      el.innerHTML = `
+        <div class="cv-card-footer">
           <div class="cv-card-title">
             <span class="cv-ch">CH ${cam.ch}</span>
             <span>${cam.name}</span>
           </div>
           <div class="cv-card-actions">
+            <button type="button" class="cv-icon-btn cv-drag" data-action="move" title="Drag to move (or use arrow keys)" aria-label="Move ${cam.name}">&#x2725;</button>
+            <button type="button" class="cv-icon-btn" data-action="quality"></button>
+            <button type="button" class="cv-icon-btn" data-action="size"></button>
             <button type="button" class="cv-icon-btn" data-action="snap" title="Download 4MP snapshot">Snap</button>
-            <button type="button" class="cv-icon-btn" data-action="hd" title="Fullscreen 4MP view">HD</button>
+            <button type="button" class="cv-icon-btn" data-action="remove" title="Remove from view" aria-label="Remove ${cam.name} from view">&times;</button>
           </div>
-        `;
-        card.appendChild(footer);
+        </div>
+      `;
 
-        card.addEventListener('click', (ev) => {
-          const actionBtn = ev.target.closest('button[data-action]');
-          if (actionBtn?.dataset.action === 'snap') {
-            ev.stopPropagation();
-            downloadSnapshot(cam, 'hd');
-            return;
-          }
-          openModal(idx);
-        });
-
-        card.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Enter' || ev.key === ' ') {
-            ev.preventDefault();
-            openModal(idx);
-          }
-        });
-
-        gridEl.appendChild(card);
+      el.addEventListener('click', (ev) => {
+        const action = ev.target.closest('button[data-action]')?.dataset.action;
+        const index = state.tiles.findIndex(t => t.id === cam.id);
+        const tile = state.tiles[index];
+        if (!action) {
+          openModal(index);
+        } else if (action === 'snap') {
+          downloadSnapshot(cam, 'hd');
+        } else if (action === 'quality') {
+          tile.quality = tile.quality === 'hd' ? 'sub' : 'hd';
+          update();
+        } else if (action === 'size') {
+          tile.large = !tile.large;
+          tile.quality = tile.large ? 'hd' : 'sub';
+          update();
+        } else if (action === 'remove') {
+          state.tiles.splice(index, 1);
+          update();
+        }
       });
+
+      el.addEventListener('keydown', (ev) => {
+        if (ev.target === el && (ev.key === 'Enter' || ev.key === ' ')) {
+          ev.preventDefault();
+          openModal(state.tiles.findIndex(t => t.id === cam.id));
+        }
+      });
+
+      const handle = el.querySelector('.cv-drag');
+      handle.addEventListener('pointerdown', (ev) => startDrag(ev, el, handle));
+      handle.addEventListener('keydown', (ev) => {
+        const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[ev.key];
+        if (!step) return;
+        ev.preventDefault();
+        moveTile(cam.id, state.tiles.findIndex(t => t.id === cam.id) + step);
+        handle.focus();
+      });
+
+      return { el, player: null, quality: null };
+    }
+
+    function renderGrid() {
+      countEl.textContent = `(${state.tiles.length})`;
+
+      for (const [id, card] of cards) {
+        if (state.tiles.some(t => t.id === id)) continue;
+        closePlayer(card.player);
+        card.el.remove();
+        cards.delete(id);
+      }
+      gridEl.querySelector('.cv-empty')?.remove();
+
+      state.tiles.forEach((tile, i) => {
+        const cam = camById.get(tile.id);
+        if (!cards.has(tile.id)) cards.set(tile.id, createCard(cam));
+        const card = cards.get(tile.id);
+
+        if (card.quality !== tile.quality) {
+          if (card.player) closePlayer(card.player);
+          card.player = createPlayer(`${tile.id}_${tile.quality}`, { controls: false, audio: false, lazy: true });
+          card.quality = tile.quality;
+          card.el.prepend(card.player);
+        }
+
+        card.el.classList.toggle('is-large', tile.large);
+        const qualityBtn = card.el.querySelector('[data-action="quality"]');
+        qualityBtn.textContent = tile.quality === 'hd' ? 'HD' : 'Sub';
+        qualityBtn.title = `Showing ${qualityBtn.textContent}. Click to switch to ${tile.quality === 'hd' ? 'Sub' : 'HD'}.`;
+        const sizeBtn = card.el.querySelector('[data-action="size"]');
+        sizeBtn.textContent = tile.large ? 'Small' : 'Large';
+        sizeBtn.title = tile.large ? 'Make small and switch to Sub' : 'Make large and switch to HD';
+
+        if (gridEl.children[i] !== card.el) gridEl.insertBefore(card.el, gridEl.children[i] || null);
+      });
+
+      if (!state.tiles.length) {
+        const empty = document.createElement('p');
+        empty.className = 'cv-empty';
+        empty.textContent = 'No cameras selected. Choose some under Customize.';
+        gridEl.appendChild(empty);
+      }
+    }
+
+    function moveTile(id, to) {
+      const from = state.tiles.findIndex(t => t.id === id);
+      if (to < 0 || to >= state.tiles.length || to === from) return;
+      const target = cards.get(state.tiles[to].id).el;
+      state.tiles.splice(to, 0, ...state.tiles.splice(from, 1));
+      // Move only this card in the page, so the other videos keep playing.
+      target[to > from ? 'after' : 'before'](cards.get(id).el);
+      update();
+    }
+
+    // Pointer events rather than HTML drag-and-drop, which touch screens lack.
+    function startDrag(ev, el, handle) {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      handle.focus();
+      handle.setPointerCapture(ev.pointerId);
+      el.classList.add('is-dragging');
+
+      let x = ev.clientX;
+      let y = ev.clientY;
+      let target = null;
+      let frame = requestAnimationFrame(tick);
+
+      function tick() {
+        const edge = 70;
+        if (y < edge) window.scrollBy(0, -10);
+        else if (y > innerHeight - edge) window.scrollBy(0, 10);
+
+        const over = document.elementFromPoint(x, y)?.closest('.cv-card');
+        const next = over && over !== el ? over : null;
+        if (next !== target) {
+          target?.classList.remove('is-drop-target');
+          next?.classList.add('is-drop-target');
+          target = next;
+        }
+        frame = requestAnimationFrame(tick);
+      }
+
+      function onMove(e) {
+        x = e.clientX;
+        y = e.clientY;
+      }
+
+      function finish(e) {
+        cancelAnimationFrame(frame);
+        listeners.abort();
+        el.classList.remove('is-dragging');
+        target?.classList.remove('is-drop-target');
+        if (e.type !== 'pointerup') return;
+        const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.cv-card');
+        if (over && over !== el) {
+          moveTile(el.dataset.id, state.tiles.findIndex(t => t.id === over.dataset.id));
+        }
+      }
+
+      const listeners = new AbortController();
+      const opts = { signal: listeners.signal };
+      handle.addEventListener('pointermove', onMove, opts);
+      handle.addEventListener('pointerup', finish, opts);
+      handle.addEventListener('pointercancel', finish, opts);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') finish(e); }, opts);
     }
 
     function openModal(index) {
@@ -558,14 +890,14 @@
         btn.classList.toggle('is-active', btn.dataset.mq === state.modalQuality);
       }
 
-      modalBodyEl.innerHTML = '';
+      if (modalBodyEl.firstChild) closePlayer(modalBodyEl.firstChild);
       modalBodyEl.appendChild(createPlayer(`${cam.id}_${state.modalQuality}`, { controls: true, audio: false }));
       modalEl.classList.add('is-open');
     }
 
     function closeModal() {
       modalEl.classList.remove('is-open');
-      modalBodyEl.innerHTML = '';
+      if (modalBodyEl.firstChild) closePlayer(modalBodyEl.firstChild);
       state.modalCamIndex = -1;
     }
 
@@ -573,17 +905,95 @@
       const btn = ev.target.closest('button[data-cols]');
       if (!btn) return;
       state.cols = btn.dataset.cols;
-      localStorage.setItem('cv.cols', state.cols);
-      syncControlStates();
+      if (!state.layoutId) {
+        prefs.cols = state.cols;
+        localStorage.setItem('cv.cols', prefs.cols);
+      }
+      update();
     });
 
     qualityEl.addEventListener('click', (ev) => {
       const btn = ev.target.closest('button[data-quality]');
       if (!btn) return;
-      state.quality = btn.dataset.quality;
-      localStorage.setItem('cv.quality', state.quality);
-      syncControlStates();
-      renderGrid();
+      for (const tile of state.tiles) tile.quality = btn.dataset.quality;
+      if (!state.layoutId) {
+        prefs.quality = btn.dataset.quality;
+        localStorage.setItem('cv.quality', prefs.quality);
+      }
+      update();
+    });
+
+    // Customize panel
+    for (const cam of CAMERAS) {
+      const label = document.createElement('label');
+      label.className = 'cv-pick';
+      label.innerHTML = `<input type="checkbox" value="${cam.id}"><span class="cv-ch">CH ${cam.ch}</span><span>${cam.name}</span>`;
+      picksEl.appendChild(label);
+    }
+
+    function setPanelOpen(open) {
+      panelEl.hidden = !open;
+      panelToggleEl.setAttribute('aria-expanded', open);
+      if (open) nameEl.value = activeLayout()?.name || '';
+    }
+
+    function addCameras(ids) {
+      for (const id of ids) {
+        if (!state.tiles.some(t => t.id === id)) {
+          state.tiles.push({ id, quality: prefs.quality === 'hd' ? 'hd' : 'sub', large: false });
+        }
+      }
+    }
+
+    function saveLayout(asNew) {
+      const name = nameEl.value.trim();
+      if (!name) {
+        nameEl.value = '';
+        nameEl.reportValidity();
+        return;
+      }
+      let layout = asNew ? null : activeLayout();
+      if (!layout) {
+        layout = { id: `${Date.now()}` };
+        layouts.push(layout);
+      }
+      Object.assign(layout, { name, cols: state.cols, tiles: structuredClone(state.tiles) });
+      state.layoutId = layout.id;
+      localStorage.setItem('cv.layouts', JSON.stringify(layouts));
+      setPanelOpen(false);
+      update();
+    }
+
+    panelToggleEl.addEventListener('click', () => setPanelOpen(panelEl.hidden));
+    document.addEventListener('pointerdown', (ev) => {
+      if (!panelEl.hidden && !menuEl.contains(ev.target)) setPanelOpen(false);
+    });
+    picksEl.addEventListener('change', (ev) => {
+      if (ev.target.checked) addCameras([ev.target.value]);
+      else state.tiles = state.tiles.filter(t => t.id !== ev.target.value);
+      update();
+    });
+    document.getElementById('cv-pick-all').addEventListener('click', () => {
+      addCameras(CAMERAS.map(c => c.id));
+      update();
+    });
+    document.getElementById('cv-pick-none').addEventListener('click', () => {
+      state.tiles = [];
+      update();
+    });
+    document.getElementById('cv-save').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      saveLayout(false);
+    });
+    document.getElementById('cv-save-new').addEventListener('click', () => saveLayout(true));
+    document.getElementById('cv-delete').addEventListener('click', () => {
+      const layout = activeLayout();
+      if (!layout || !confirm(`Delete the layout "${layout.name}"?`)) return;
+      layouts = layouts.filter(l => l !== layout);
+      localStorage.setItem('cv.layouts', JSON.stringify(layouts));
+      state.layoutId = null;
+      setPanelOpen(false);
+      update();
     });
 
     modalQualityEl.addEventListener('click', (ev) => {
@@ -602,19 +1012,26 @@
     document.getElementById('cv-modal-close').addEventListener('click', closeModal);
 
     document.addEventListener('keydown', (ev) => {
-      if (!modalEl.classList.contains('is-open')) return;
+      if (!modalEl.classList.contains('is-open')) {
+        if (ev.key === 'Escape' && !panelEl.hidden) {
+          setPanelOpen(false);
+          panelToggleEl.focus();
+        }
+        return;
+      }
       if (ev.key === 'Escape') closeModal();
       else if (ev.key === 'ArrowLeft') openModal(state.modalCamIndex - 1);
       else if (ev.key === 'ArrowRight') openModal(state.modalCamIndex + 1);
     });
 
-    function renderAll() {
-      renderGroupButtons();
-      syncControlStates();
+    function update() {
+      const { layoutId, cols, tiles } = state;
+      localStorage.setItem('cv.view', JSON.stringify({ layoutId, cols, tiles }));
+      renderControls();
       renderGrid();
     }
 
-    renderAll();
+    update();
   </script>
 </body>
 </html>
