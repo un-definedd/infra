@@ -65,6 +65,11 @@ from the controller:
 cd ../../ansible && ./run agents bootstrap --limit <alias>
 ```
 
+For hourly updates, add the machine's own SSH key to Codeberg with read access to
+both repositories, put the verified codeberg.org host key in its `known_hosts`,
+[enroll it](../../ansible/agents.md#enroll-a-host), and run `./audit/install-probe <alias>`
+and then `./audit/install-sync <alias>`.
+
 Until that finishes, the machine has no Claude Code, Codex or Node. Complete
 provider sign-ins separately on each new machine.
 
