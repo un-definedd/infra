@@ -8,9 +8,10 @@ export UV_CACHE_DIR="${UV_CACHE_DIR:-$(uv cache dir)}"
 export HOME="$tmp/user" XDG_CONFIG_HOME="$tmp/config"
 export ANSIBLE_VAULT_PASSWORD_FILE="$tmp/does-not-exist"
 mkdir -p "$tmp/project/inventories/agents" "$tmp/provisioning" "$HOME"
-cp -r run site.yml patch.yml agents.yml skills-lock.yml ansible.cfg library module_utils "$tmp/project/"
+cp -r run site.yml patch.yml agents.yml skills-lock.yml ansible.cfg library module_utils scripts "$tmp/project/"
 cp -r inventories/agents/group_vars "$tmp/project/inventories/agents/"
 cp -r ../provisioning/cloud-init "$tmp/provisioning/"
+cp roles/monitoring/files/write-agent-metrics "$tmp/write-agent-metrics"
 # Only the agent roles execute. Stub home roles to avoid requiring third-party collections.
 for role in roles/*; do
   mkdir -p "$tmp/project/$role/tasks"
@@ -266,4 +267,68 @@ YAML
 grep -q 'failed=0' "$tmp/bootstrap-report"
 ./run agents bootstrap --limit fresh > "$tmp/bootstrap-report"
 grep -q 'changed=0' "$tmp/bootstrap-report"
+
+# Verify lock-only audit works without local external skill trees (Pi 24/7 mode)
+# and that skipping source verification is refused during apply.
+./run agents audit --limit fixture --tags skills \
+  -e "agent_dotfiles=$dot" \
+  -e "agent_skill_source=$tmp/nonexistent-skills" \
+  -e "agent_skill_verify_sources=false" > "$tmp/lock-only-audit"
+grep -q 'failed=0' "$tmp/lock-only-audit"
+if ./run agents apply --limit fixture --tags skills \
+  -e "agent_dotfiles=$dot" \
+  -e "agent_skill_source=$tmp/nonexistent-skills" \
+  -e "agent_skill_verify_sources=false" > "$tmp/expected-error" 2>&1; then
+  echo 'Unexpectedly allowed verify_sources=false outside check mode' >&2
+  exit 1
+fi
+grep -q 'check-mode collect' "$tmp/expected-error"
+
+# Verify drift metrics reporter and Pi textfile ingest validator.
+cat > "$tmp/audit-fixture.json" <<'JSON'
+{
+  "stats": {
+    "clean-host": {"changed": 0, "failures": 0, "unreachable": 0, "ok": 18, "skipped": 6},
+    "drifted-host": {"changed": 2, "failures": 0, "unreachable": 0, "ok": 18, "skipped": 4},
+    "down-host": {"changed": 0, "failures": 0, "unreachable": 1, "ok": 0, "skipped": 0},
+    "broken-host": {"changed": 0, "failures": 1, "unreachable": 0, "ok": 3, "skipped": 0}
+  },
+  "plays": [{
+    "tasks": [
+      {
+        "task": {"name": "agent_tools : Check provider CLIs and any extra commands on the user's PATH"},
+        "hosts": {
+          "clean-host": {"stdout": "[]"},
+          "drifted-host": {"stdout": "[\"agy\"]"}
+        }
+      },
+      {
+        "task": {"name": "agent_settings : Reconcile selected preferences without copying user configuration files"},
+        "hosts": {
+          "clean-host": {"report": {"changes": [], "local": ["claude.theme"]}},
+          "drifted-host": {"report": {"changes": ["codex.model"], "local": []}}
+        }
+      }
+    ]
+  }]
+}
+JSON
+./run agents report --from-json "$tmp/audit-fixture.json" --timestamp 1700000000 > "$tmp/metrics.prom"
+grep -qx 'agent_audit_timestamp_seconds 1700000000' "$tmp/metrics.prom"
+grep -qx 'agent_audit_hosts_total 4' "$tmp/metrics.prom"
+grep -qx 'agent_audit_drift{host="clean-host"} 0' "$tmp/metrics.prom"
+grep -qx 'agent_audit_local_overrides{host="clean-host"} 1' "$tmp/metrics.prom"
+grep -qx 'agent_audit_drift{host="drifted-host"} 1' "$tmp/metrics.prom"
+grep -qx 'agent_audit_missing_commands{host="drifted-host"} 1' "$tmp/metrics.prom"
+grep -qx 'agent_audit_reachable{host="down-host"} 0' "$tmp/metrics.prom"
+grep -qx 'agent_audit_drift{host="down-host"} 0' "$tmp/metrics.prom"
+grep -qx 'agent_audit_failed{host="broken-host"} 1' "$tmp/metrics.prom"
+
+mkdir -p "$tmp/textfile"
+python3 "$tmp/write-agent-metrics" "$tmp/textfile" < "$tmp/metrics.prom"
+cmp -s "$tmp/metrics.prom" "$tmp/textfile/agent_drift.prom"
+if printf 'node_fake_metric 1\n' | python3 "$tmp/write-agent-metrics" "$tmp/textfile" 2>/dev/null; then
+  echo 'Unexpectedly accepted non-agent metric in write-agent-metrics' >&2
+  exit 1
+fi
 echo "Agent checks passed"

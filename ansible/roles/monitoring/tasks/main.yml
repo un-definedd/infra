@@ -13,6 +13,90 @@
     dest: /usr/local/sbin/dns-check
     mode: "0755"
 
+- name: Install the agent drift metrics writer
+  ansible.builtin.copy:
+    src: write-agent-metrics
+    dest: /usr/local/sbin/write-agent-metrics
+    mode: "0755"
+
+- name: Install agent drift auditor prerequisites
+  ansible.builtin.apt:
+    name: [git, python3-venv]
+    state: present
+  when: agent_audit_enabled | bool
+
+- name: Create agent drift auditor directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ agent_audit_venv | dirname }}", mode: "0755" }
+    - { path: "{{ agent_audit_state_dir }}", owner: "{{ ansible_user }}", group: "{{ ansible_user }}", mode: "0750" }
+  when: agent_audit_enabled | bool
+
+- name: Install pinned ansible-core for the Pi agent drift auditor
+  ansible.builtin.pip:
+    name: "{{ agent_audit_ansible_core }}"
+    virtualenv: "{{ agent_audit_venv }}"
+    virtualenv_command: python3 -m venv
+  when: agent_audit_enabled | bool
+
+- name: Install the Pi agent drift auditor script
+  ansible.builtin.copy:
+    src: agent-drift-audit
+    dest: /usr/local/sbin/agent-drift-audit
+    mode: "0755"
+  when: agent_audit_enabled | bool
+
+- name: Install the Pi agent drift audit service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/agent-drift-audit.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Audit agent hosts against git manifests and write Prometheus metrics
+      After=network-online.target tailscaled.service
+      Wants=network-online.target
+
+      [Service]
+      Type=oneshot
+      User={{ ansible_user }}
+      Environment=AGENT_AUDIT_STATE_DIR={{ agent_audit_state_dir }}
+      Environment=AGENT_AUDIT_VENV_DIR={{ agent_audit_venv }}
+      Environment=AGENT_AUDIT_TEXTFILE_DIR={{ textfile_dir }}
+      Environment=AGENT_AUDIT_HOME_SERVER_REPO={{ agent_audit_home_server_repo }}
+      Environment=AGENT_AUDIT_DOTFILES_REPO={{ agent_audit_dotfiles_repo }}
+      ExecStart=/usr/local/sbin/agent-drift-audit
+  when: agent_audit_enabled | bool
+
+- name: Install the Pi agent drift audit timer
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/agent-drift-audit.timer
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Run daily agent host drift audit
+
+      [Timer]
+      OnCalendar=daily
+      RandomizedDelaySec=15m
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+  when: agent_audit_enabled | bool
+
+- name: Start the Pi agent drift audit timer
+  ansible.builtin.systemd_service:
+    name: agent-drift-audit.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: agent_audit_enabled | bool and not ansible_check_mode
+
 - name: Install the DNS check service
   ansible.builtin.copy:
     dest: /etc/systemd/system/dns-check.service

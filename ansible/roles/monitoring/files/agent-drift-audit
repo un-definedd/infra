@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Sync read-only home-server and dotfiles mirrors, run a lock-only agent drift
+# audit against agent_hosts, and write validated metrics for node_exporter.
+set -euo pipefail
+
+STATE_DIR="${AGENT_AUDIT_STATE_DIR:-/var/lib/agent-audit}"
+VENV_DIR="${AGENT_AUDIT_VENV_DIR:-/opt/agent-audit/venv}"
+TEXTFILE_DIR="${AGENT_AUDIT_TEXTFILE_DIR:-/var/lib/node_exporter/textfile}"
+HOME_SERVER_REPO="${AGENT_AUDIT_HOME_SERVER_REPO:-ssh://git@codeberg.org/un-defined/home-server.git}"
+DOTFILES_REPO="${AGENT_AUDIT_DOTFILES_REPO:-ssh://git@codeberg.org/un-defined/.dotfiles.git}"
+BRANCH="${AGENT_AUDIT_BRANCH:-main}"
+
+export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no"
+export ANSIBLE_PLAYBOOK="${VENV_DIR}/bin/ansible-playbook"
+export ANSIBLE_LOCAL_TEMP="${STATE_DIR}/tmp"
+
+mkdir -p "${STATE_DIR}/repos" "${STATE_DIR}/tmp"
+
+sync_repo() {
+  local url="$1" dir="$2"
+  if [[ -d "${dir}/.git" ]]; then
+    git -C "$dir" remote set-url origin "$url"
+    git -C "$dir" fetch --prune --depth 1 origin "$BRANCH"
+    git -C "$dir" checkout -B "$BRANCH" FETCH_HEAD
+    git -C "$dir" clean -fdx
+  else
+    rm -rf "$dir"
+    git clone --depth 1 --branch "$BRANCH" "$url" "$dir"
+  fi
+}
+
+sync_repo "$HOME_SERVER_REPO" "${STATE_DIR}/repos/home-server"
+sync_repo "$DOTFILES_REPO" "${STATE_DIR}/repos/dotfiles"
+
+payload="$("${STATE_DIR}/repos/home-server/ansible/run" agents report \
+  --dotfiles "${STATE_DIR}/repos/dotfiles/home" \
+  --lock-only)"
+
+if [[ -w "$TEXTFILE_DIR" ]]; then
+  printf '%s\n' "$payload" | /usr/local/sbin/write-agent-metrics "$TEXTFILE_DIR"
+else
+  printf '%s\n' "$payload" | sudo -n /usr/local/sbin/write-agent-metrics "$TEXTFILE_DIR"
+fi

@@ -8,6 +8,7 @@
 #   ./run agents bootstrap --limit box  install the new host profile
 #   ./run agents lock --check --diff  preview updated skill hashes
 #   ./run agents audit              report agent profile drift
+#   ./run agents report [--push]    emit or push Prometheus drift metrics
 #   ./run agents apply --limit box  apply to one SSH alias
 # Secrets:
 #   ./run set-key                   save the key from Bitwarden on this machine
@@ -58,7 +59,7 @@ set_key() {
 }
 
 case "${1:-}" in
-  "") die "Usage: ./run site.yml | patch.yml | agents cloud-init|bootstrap|audit|apply|lock | set-key | edit-secrets" ;;
+  "") die "Usage: ./run site.yml | patch.yml | agents cloud-init|bootstrap|audit|report|apply|lock | set-key | edit-secrets" ;;
   agents)
     # The agent play uses built-ins only and runs without the home vault.
     unset ANSIBLE_VAULT_PASSWORD_FILE ANSIBLE_VAULT_IDENTITY_LIST
@@ -67,6 +68,7 @@ case "${1:-}" in
     case "${2:-}" in
       cloud-init) shift 2; exec uv run --no-project --with "$CORE" python ../provisioning/cloud-init/render.py "$@" ;;
       lock) shift 2; exec uvx --from "$CORE" ansible-playbook -i localhost, skills-lock.yml "$@" ;;
+      report) shift 2; exec python3 scripts/agent-metrics.py "$@" ;;
       bootstrap)
         [[ $# == 4 && $3 == --limit && $4 =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] ||
           die "Usage: ./run agents bootstrap --limit <one SSH alias>"
@@ -74,18 +76,21 @@ case "${1:-}" in
         ;;
       audit) mode=(--check) ;;
       apply) mode=() ;;
-      *) die "Usage: ./run agents cloud-init|bootstrap|audit|apply|lock [--limit host] [--tags settings,skills,tools,t3code] [--check] [--diff]" ;;
+      *) die "Usage: ./run agents cloud-init|bootstrap|audit|report|apply|lock [--limit host] [--tags settings,skills,tools,t3code] [--check] [--diff]" ;;
     esac
     shift 2
     inventory=(-i inventories/agents/hosts.yml)
     if [[ -f inventories/agents/local.yml ]]; then
       inventory+=(-i inventories/agents/local.yml)
     fi
+    if [[ -n "${ANSIBLE_PLAYBOOK:-}" ]]; then
+      exec "$ANSIBLE_PLAYBOOK" "${inventory[@]}" agents.yml "${mode[@]}" "$@"
+    fi
     exec uvx --from "$CORE" ansible-playbook "${inventory[@]}" agents.yml "${mode[@]}" "$@"
     ;;
   site.yml|patch.yml|edit-secrets) ;;
   set-key) set_key; exit ;;
-  *) die "Unknown playbook. Use site.yml, patch.yml or agents cloud-init|bootstrap|audit|apply|lock." ;;
+  *) die "Unknown playbook. Use site.yml, patch.yml or agents cloud-init|bootstrap|audit|report|apply|lock." ;;
 esac
 
 if [[ "$1" != patch.yml ]]; then

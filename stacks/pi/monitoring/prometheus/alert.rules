@@ -137,3 +137,37 @@ groups:
     annotations:
       summary: "Pi-hole blocklists haven't updated in over 14 days"
       description: "Run: sudo pihole -g"
+
+- name: agents
+  rules:
+  - alert: AgentHostUnreachable
+    expr: agent_audit_reachable == 0
+    for: 15m
+    labels: {severity: warning}
+    annotations:
+      summary: "Agent host {{ $labels.host }} was unreachable during audit"
+      description: "The scheduled SSH drift audit could not reach {{ $labels.host }}. Check: ssh {{ $labels.host }} whoami"
+
+  - alert: AgentAuditFailed
+    expr: agent_audit_failed > 0
+    for: 15m
+    labels: {severity: warning}
+    annotations:
+      summary: "Agent drift audit failed for {{ $labels.host }}"
+      description: "Inspect with: cd ~/home-server/ansible && ./run agents audit --limit {{ $labels.host }}"
+
+  - alert: AgentHostDrift
+    expr: agent_audit_drift > 0
+    for: 15m
+    labels: {severity: info}
+    annotations:
+      summary: "Agent host {{ $labels.host }} has configuration or tool drift"
+      description: "Preview with: cd ~/home-server/ansible && ./run agents audit --limit {{ $labels.host }} --diff"
+
+  - alert: AgentAuditStale
+    expr: (time() - agent_audit_timestamp_seconds) > 36 * 3600
+    for: 30m
+    labels: {severity: info}
+    annotations:
+      summary: "No agent drift audit has reported in 36 hours"
+      description: "Check the Pi timer: systemctl status agent-drift-audit.service"

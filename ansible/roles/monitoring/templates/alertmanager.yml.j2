@@ -2,6 +2,10 @@
 route:
 {% if telegram.bot_token | default('') and telegram.chat_id | default('') %}
   receiver: telegram
+  routes:
+    - matchers: ['severity="info"']
+      receiver: telegram-silent
+      repeat_interval: 24h
 {% else %}
   receiver: nobody
 {% endif %}
@@ -26,6 +30,18 @@ receivers:
         send_resolved: true
         message: |-
           {% raw %}{{ if eq .Status "firing" }}🔴{{ else }}✅ Resolved:{{ end }} {{ range .Alerts }}{{ .Annotations.summary }}
+          {{ .Annotations.description }}
+          {{ end }}{% endraw %}
+
+  - name: telegram-silent
+    telegram_configs:
+      - bot_token_file: /etc/alertmanager/telegram_token
+        chat_id: {{ telegram.chat_id }}
+        parse_mode: ""
+        disable_notifications: true
+        send_resolved: true
+        message: |-
+          {% raw %}{{ if eq .Status "firing" }}ℹ️{{ else }}✅ Resolved:{{ end }} {{ range .Alerts }}{{ .Annotations.summary }}
           {{ .Annotations.description }}
           {{ end }}{% endraw %}
 

@@ -31,22 +31,27 @@ def digest(files):
 
 
 def collect(params, check):
+    verify_sources = params.get("verify_sources", True)
+    if not verify_sources and (not check or params["operation"] != "collect"):
+        raise ValueError("verify_sources=false is only allowed for check-mode collect")
     root = Path(params["dotfiles"])
     manifest = params["manifest"]
     sources = {}
+    external = set()
     for entry in manifest["skills"]:
         if entry.get("context", "personal") == "personal":
             for name in entry["skills"]:
                 sources[name] = Path(params["source"]) / name
+                external.add(name)
     local = root / "dot_agents/skills"
     for path in local.glob("*/SKILL.md"):
         sources[path.parent.name] = path.parent
+        external.discard(path.parent.name)
     pins = params["pins"]
     skills = {}
     for name, path in sorted(sources.items()):
         if not re.fullmatch("[a-z0-9][a-z0-9_-]*", name):
             raise ValueError("Unexpected skill name")
-        files = tree(path)
         links = []
         for dest in params["destinations"]:
             if path.parent == local:
@@ -55,6 +60,13 @@ def collect(params, check):
                     links.append(dest)
             elif dest in manifest["skillLinks"]["personal"]:
                 links.append(dest)
+        if not verify_sources and name in external:
+            pin = pins.get(name)
+            if not isinstance(pin, str) or not re.fullmatch("[0-9a-f]{64}", pin):
+                raise ValueError("Missing or invalid lock digest for external skill: " + name)
+            skills[name] = {"digest": pin, "links": links}
+            continue
+        files = tree(path)
         skills[name] = {"digest": digest(files), "links": links}
         if not check and params["operation"] == "collect":
             skills[name]["files"] = files
@@ -145,6 +157,7 @@ def main():
         "source": {"type": "path"},
         "manifest": {"type": "dict"},
         "pins": {"type": "dict", "default": {}},
+        "verify_sources": {"type": "bool", "default": True},
         "destinations": {"type": "list", "elements": "str", "default": []},
         "skills": {"type": "dict"},
     }, supports_check_mode=True)

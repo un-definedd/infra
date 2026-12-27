@@ -13,6 +13,8 @@ plugin tasks require the corresponding CLI on the target.
 ./run agents bootstrap --limit builder
 ./run agents audit --list-hosts
 ./run agents audit
+./run agents report
+./run agents report --push
 ./run agents apply --limit builder --check --diff
 ./run agents apply --limit builder
 ./run agents audit --limit builder
@@ -212,12 +214,45 @@ Existing user copies, edited skills and conflicting links remain local.
 Removing a declaration stops future management. Old versions stay on disk
 for rollback. No automatic pruning runs.
 
+## Drift monitoring
+
+The Raspberry Pi runs a 24/7 daily drift auditor (`agent-drift-audit.timer`,
+deployed by the `monitoring` role) so your laptop does not need to stay online:
+
+1. `/usr/local/sbin/agent-drift-audit` refreshes read-only `main` mirrors of
+   `home-server` and `.dotfiles` under `/var/lib/agent-audit/repos/` over SSH.
+2. It runs `./run agents report --dotfiles ... --lock-only` using a pinned
+   `ansible-core` virtualenv (`/opt/agent-audit/venv`). In `--lock-only` mode
+   (permitted only in check mode), external skills are checked strictly against
+   [skills.lock.json](inventories/agents/skills.lock.json) without needing the
+   laptop's `~/.agents/skills/` copies.
+3. Sanitized `agent_audit_*` Prometheus metrics are validated and written
+   atomically to `/var/lib/node_exporter/textfile/agent_drift.prom` via
+   `/usr/local/sbin/write-agent-metrics`.
+
+Each monitored host needs an SSH alias on the Pi (for example `t3os` over
+Tailscale) with a dedicated key restricted via `authorized_keys` options
+(`no-agent-forwarding,no-port-forwarding,no-pty,no-X11-forwarding,no-user-rc`).
+
+You can still run ad-hoc reports from any controller:
+
+```sh
+./run agents report                  # run audit and print Prometheus metrics
+./run agents report --lock-only      # audit external skills against skills.lock.json only
+./run agents report --push           # audit and push metrics to the Pi (default alias: pi)
+```
+
+Alertmanager routes `AgentHostUnreachable` and `AgentAuditFailed` (`warning`)
+normally, while `AgentHostDrift` and `AgentAuditStale` (`info`, >36h) arrive
+silently (`disable_notifications: true`). Grafana includes an **Agent hosts**
+dashboard.
+
 ## Verification
 
 Run `./tests/agents` for an isolated integration test. It copies the playbooks
 into a temporary project, uses a disposable HOME and local inventory, and
 requires no Vault key. It covers inventory isolation, cloud-init rendering and
-validation, bootstrap opt-in guards and local runs, check mode, a provider
-subset, updates, idempotence, unmanaged keys, source pinning and local edits.
-The tests use stand-in CLIs for optional installs and a temporary server
-configuration.
+validation, bootstrap opt-in guards and local runs, drift metrics reporting and
+validation, check mode, a provider subset, updates, idempotence, unmanaged
+keys, source pinning and local edits. The tests use stand-in CLIs for optional
+installs and a temporary server configuration.

@@ -1,2 +1,8 @@
 grafana: {}
 telegram: {}
+agent_audit_enabled: true
+agent_audit_ansible_core: "ansible-core==2.22.1"
+agent_audit_venv: /opt/agent-audit/venv
+agent_audit_state_dir: /var/lib/agent-audit
+agent_audit_home_server_repo: "ssh://git@codeberg.org/un-defined/home-server.git"
+agent_audit_dotfiles_repo: "ssh://git@codeberg.org/un-defined/.dotfiles.git"
