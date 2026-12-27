@@ -401,6 +401,8 @@
       backdrop-filter: blur(8px);
     }
 
+    html:has(.cv-modal.is-open) { overflow: hidden; }
+
     .cv-modal.is-open {
       display: flex;
     }
@@ -437,14 +439,18 @@
 
     /* Largest 16:9 box that fits */
     .cv-modal-body video-stream {
+      overflow: hidden;
       display: block;
       width: min(100cqw, 100cqh * 16 / 9);
       aspect-ratio: 16 / 9;
     }
 
+    .cv-modal-body video-stream.is-zoomed { cursor: grab; }
+    .cv-modal-body video-stream.is-zoomed:active { cursor: grabbing; }
+    .cv-modal-body video-stream.is-zoomed video { pointer-events: none; }
+
     .cv-modal-body video-stream video {
-      width: 100%;
-      height: 100%;
+      position: absolute;
       object-fit: fill;
       display: block;
       background: #000;
@@ -460,7 +466,6 @@
     </div>
 
     <div class="cv-controls">
-      <div class="cv-pill-group" id="cv-groups" role="group" aria-label="Camera group"></div>
       <div class="cv-pill-group" id="cv-layouts" role="group" aria-label="Saved layouts" style="flex-wrap: wrap;"></div>
 
       <div class="cv-pill-group cv-cols-group" id="cv-cols" role="group" aria-label="Grid columns">
@@ -527,24 +532,16 @@
   <script type="module" src="/video-stream.js"></script>
   <script type="module">
     const CAMERAS = [
-      { id: 'camera_1',        ch: 1,  name: 'Camera 1',  group: 'entrances' },
-      { id: 'camera_2',            ch: 2,  name: 'Camera 2',           group: 'gates'     },
-      { id: 'camera_3',            ch: 3,  name: 'Camera 3',           group: 'gates'     },
-      { id: 'camera_4',        ch: 4,  name: 'Camera 4',  group: 'entrances' },
-      { id: 'camera_5', ch: 5,  name: 'Camera 5',  group: 'entrances' },
-      { id: 'camera_6',        ch: 6,  name: 'Camera 6',  group: 'perimeter' },
-      { id: 'camera_7',     ch: 7,  name: 'Camera 7',    group: 'gates'     },
-      { id: 'camera_8',         ch: 8,  name: 'Camera 8',   group: 'perimeter' },
-      { id: 'camera_9',            ch: 9,  name: 'Camera 9',      group: 'terrace'   },
-      { id: 'camera_10',            ch: 10, name: 'Camera 10',      group: 'terrace'   },
-    ];
-
-    const GROUPS = [
-      { id: 'all',       label: 'All'       },
-      { id: 'gates',     label: 'Gates'     },
-      { id: 'entrances', label: 'Entrances' },
-      { id: 'perimeter', label: 'Perimeter' },
-      { id: 'terrace',   label: 'Terrace'   },
+      { id: 'camera_1',        ch: 1,  name: 'Camera 1' },
+      { id: 'camera_2',            ch: 2,  name: 'Camera 2' },
+      { id: 'camera_3',            ch: 3,  name: 'Camera 3' },
+      { id: 'camera_4',        ch: 4,  name: 'Camera 4' },
+      { id: 'camera_5', ch: 5,  name: 'Camera 5' },
+      { id: 'camera_6',        ch: 6,  name: 'Camera 6' },
+      { id: 'camera_7',     ch: 7,  name: 'Camera 7' },
+      { id: 'camera_8',         ch: 8,  name: 'Camera 8' },
+      { id: 'camera_9',            ch: 9,  name: 'Camera 9' },
+      { id: 'camera_10',            ch: 10, name: 'Camera 10' },
     ];
 
     const STREAM_MODE = 'mse,mp4,hls,mjpeg';
@@ -561,12 +558,6 @@
       return (Array.isArray(tiles) ? tiles : [])
         .filter(t => t && camById.has(t.id) && !seen.has(t.id) && seen.add(t.id))
         .map(t => ({ id: t.id, quality: t.quality === 'hd' ? 'hd' : 'sub', large: Boolean(t.large) }));
-    }
-
-    function groupTiles(groupId, quality) {
-      return CAMERAS
-        .filter(c => groupId === 'all' || c.group === groupId)
-        .map(c => ({ id: c.id, quality, large: false }));
     }
 
     // Columns and quality used outside saved layouts.
@@ -587,14 +578,13 @@
       cols: savedView?.cols || prefs.cols,
       tiles: savedView
         ? cleanTiles(savedView.tiles)
-        : groupTiles(localStorage.getItem('cv.group') || 'all', prefs.quality),
+        : CAMERAS.map(c => ({ id: c.id, quality: prefs.quality, large: false })),
       modalCamIndex: -1,
       modalQuality: 'hd',
     };
 
     const gridEl = document.getElementById('cv-grid');
     const countEl = document.getElementById('cv-count');
-    const groupsEl = document.getElementById('cv-groups');
     const layoutsEl = document.getElementById('cv-layouts');
     const colsEl = document.getElementById('cv-cols');
     const qualityEl = document.getElementById('cv-quality');
@@ -621,6 +611,59 @@
 
     function isModified(layout) {
       return layout.cols !== state.cols || JSON.stringify(layout.tiles) !== JSON.stringify(state.tiles);
+    }
+
+    function enableZoom(player) {
+      let scale = 1;
+      // Fractions of the viewport keep the crop stable when the window resizes.
+      let x = 0, y = 0;
+      let drag = null;
+
+      function apply(next, left, top) {
+        scale = next;
+        x = Math.max(1 - scale, Math.min(0, left));
+        y = Math.max(1 - scale, Math.min(0, top));
+        // Resize the video inside the clipped viewport without transforming
+        // the playback layer or toggling native controls on the first zoom.
+        const style = player.video.style;
+        style.width = style.height = scale * 100 + '%';
+        style.left = x * 100 + '%';
+        style.top = y * 100 + '%';
+        player.classList.toggle('is-zoomed', scale > 1);
+      }
+
+      player.addEventListener('wheel', ev => {
+        if (!player.video || ev.ctrlKey || ev.metaKey || !ev.deltaY) return;
+        if (scale === 1 && ev.deltaY > 0) return;
+        ev.preventDefault();
+        const rect = player.getBoundingClientRect();
+        const px = (ev.clientX - rect.left) / rect.width;
+        const py = (ev.clientY - rect.top) / rect.height;
+        const delta = ev.deltaMode === 0 ? ev.deltaY : Math.sign(ev.deltaY) * 100;
+        const zoom = scale * Math.exp(-delta * 0.002);
+        const next = zoom < 1.001 ? 1 : Math.min(8, zoom);
+        // Keep the point under the mouse fixed.
+        apply(next, px + (x - px) * next / scale, py + (y - py) * next / scale);
+      }, { passive: false });
+
+      player.addEventListener('pointerdown', ev => {
+        if (scale === 1 || ev.pointerType !== 'mouse' || ev.button !== 0) return;
+        ev.preventDefault();
+        player.setPointerCapture(ev.pointerId);
+        drag = ev;
+      });
+      player.addEventListener('pointermove', ev => {
+        if (drag?.pointerId !== ev.pointerId) return;
+        apply(scale, x + (ev.clientX - drag.clientX) / player.clientWidth,
+          y + (ev.clientY - drag.clientY) / player.clientHeight);
+        drag = ev;
+      });
+      player.addEventListener('lostpointercapture', () => { drag = null; });
+      player.addEventListener('dblclick', ev => {
+        if (scale === 1) return;
+        ev.preventDefault();
+        apply(1, 0, 0);
+      });
     }
 
     function createPlayer(streamName, { controls = false, audio = false, lazy = false } = {}) {
@@ -660,18 +703,6 @@
     }
 
     function renderControls() {
-      const shape = tiles => tiles.map(t => t.id + t.large).join();
-      groupsEl.replaceChildren(...GROUPS.map(g => pill(
-        g.label,
-        !state.layoutId && shape(state.tiles) === shape(groupTiles(g.id)),
-        () => {
-          state.layoutId = null;
-          state.cols = prefs.cols;
-          state.tiles = groupTiles(g.id, prefs.quality);
-          update();
-        },
-      )));
-
       layoutsEl.style.display = layouts.length ? '' : 'none';
       layoutsEl.replaceChildren(...layouts.map(l => {
         const active = l.id === state.layoutId;
@@ -895,7 +926,9 @@
       }
 
       if (modalBodyEl.firstChild) closePlayer(modalBodyEl.firstChild);
-      modalBodyEl.appendChild(createPlayer(`${cam.id}_${state.modalQuality}`, { controls: true, audio: false }));
+      const player = createPlayer(`${cam.id}_${state.modalQuality}`, { controls: true });
+      enableZoom(player);
+      modalBodyEl.appendChild(player);
       modalEl.classList.add('is-open');
     }
 
