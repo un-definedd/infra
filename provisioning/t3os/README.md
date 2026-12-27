@@ -81,7 +81,9 @@ sudo bash t3os-vps.sh --stage /var/tmp/t3os-new   # add --kernel if it was insta
 Compare the machine with `/var/tmp/t3os-new/stick/root` instead of the plain
 checkout, so that the update keeps the VPS changes and brings no developer tools.
 Preserve provider networking, SSH host keys, firewall rules, storage layout,
-kernel choice and the local instructions. Never rerun this installer as an
+kernel choice and the local instructions. Keep the live `/etc/t3os/firewall.nft`
+if it differs: the staged file opens SSH to the internet, as a first installation
+needs, while an existing machine may allow it over Tailscale only. Never rerun this installer as an
 upgrade. The original 0.0.6 installer is preserved in this directory's Git history.
 
 ### Move a machine from T3OS tools to mise

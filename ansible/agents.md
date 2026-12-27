@@ -274,6 +274,11 @@ previous version until you push a new commit or remove
   home directory. Tools and the status line are still code that later runs as
   that user. Anyone who can push to dotfiles `main` controls the host, so
   protect the Codeberg account and its keys accordingly.
+- `gt` finds no keyring on a server, so sign in with
+  `gt auth login --host codeberg.org --with-token --credential-store file`. The
+  token goes into a file that only the login user can read, like those of `gh`,
+  Claude and Codex. A keyring would not add protection: without a desktop login,
+  its password would have to sit on the same disk to unlock it.
 - mise updates itself every day at 04:00 India time through `mise-update.timer`,
   which `install-sync` also sets up. It verifies the signature of each release.
   Check with `journalctl -u mise-update`.
