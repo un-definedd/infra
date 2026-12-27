@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run agent drift audit and emit (or push) sanitized Prometheus metrics."""
+"""Run agent drift audit and emit sanitized Prometheus metrics."""
 import argparse
 import json
 import os
@@ -40,26 +40,26 @@ def extract_host_metrics(data: dict) -> dict[str, dict[str, int]]:
             "local_overrides": 0,
         }
 
+    checked = set()
     for play in data.get("plays", []):
         for task in play.get("tasks", []):
-            task_name = task.get("task", {}).get("name", "")
             for host, res in task.get("hosts", {}).items():
                 if host not in hosts or not isinstance(res, dict):
                     continue
-                if "Check provider CLIs and any extra commands" in task_name:
-                    stdout = res.get("stdout")
-                    if isinstance(stdout, str) and stdout.strip():
-                        try:
-                            missing = json.loads(stdout)
-                            if isinstance(missing, list):
-                                hosts[host]["missing_commands"] = len(missing)
-                        except json.JSONDecodeError:
-                            pass
+                if "tool_probe" in res:
+                    if hosts[host]["reachable"] and not hosts[host]["failed"]:
+                        missing = json.loads(res["tool_probe"])
+                        if not isinstance(missing, list) or not all(isinstance(i, str) for i in missing):
+                            raise ValueError("Invalid tool report")
+                        hosts[host]["missing_commands"] = len(missing)
+                        checked.add(host)
                 report = res.get("report")
                 if isinstance(report, dict) and isinstance(report.get("local"), list):
                     hosts[host]["local_overrides"] += len(report["local"])
 
-    for m in hosts.values():
+    for host, m in hosts.items():
+        if m["reachable"] and not m["failed"] and host not in checked:
+            raise ValueError(f"Missing tool report for {host}")
         m["drift"] = (
             1
             if m["reachable"] == 1
@@ -116,31 +116,6 @@ def run_audit(limit: str | None, dotfiles: Path | None, lock_only: bool) -> str:
     return proc.stdout
 
 
-def push_metrics(target: str, payload: str) -> None:
-    if not HOST_RE.match(target):
-        raise ValueError(f"Invalid SSH target alias: {target!r}")
-    proc = subprocess.run(
-        [
-            "ssh",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ForwardAgent=no",
-            "-o",
-            "ConnectTimeout=15",
-            target,
-            "sudo",
-            "/usr/local/sbin/write-agent-metrics",
-        ],
-        input=payload,
-        text=True,
-        capture_output=True,
-    )
-    if proc.returncode != 0:
-        err = proc.stderr.strip() or f"ssh exited with code {proc.returncode}"
-        raise RuntimeError(f"Failed to push metrics to {target}: {err}")
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limit", help="Audit a single inventory host")
@@ -153,14 +128,6 @@ def main() -> int:
         "--lock-only",
         action="store_true",
         help="Audit external skills against skills.lock.json without local ~/.agents/skills copies",
-    )
-    parser.add_argument(
-        "--push",
-        nargs="?",
-        const="pi",
-        default=None,
-        metavar="SSH_ALIAS",
-        help="Push metrics to the Pi textfile writer over SSH (default: pi)",
     )
     parser.add_argument(
         "--from-json",
@@ -185,8 +152,6 @@ def main() -> int:
         hosts = extract_host_metrics(data)
         ts = args.timestamp if args.timestamp is not None else int(time.time())
         payload = render_prometheus(hosts, ts)
-        if args.push:
-            push_metrics(args.push, payload)
         sys.stdout.write(payload)
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)

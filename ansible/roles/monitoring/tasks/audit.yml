@@ -1,0 +1,115 @@
+- name: Install the agent drift metrics writer
+  ansible.builtin.copy:
+    src: write-agent-metrics
+    dest: /usr/local/sbin/write-agent-metrics
+    mode: "0755"
+
+- name: Prepare the isolated collector
+  when: agent_audit_enabled | bool
+  tags: [audit_identity]
+  block:
+    - name: Require explicit audit targets
+      ansible.builtin.assert:
+        that:
+          - agent_audit_targets | length > 0
+          - agent_audit_targets | reject('match', '^[a-zA-Z0-9][a-zA-Z0-9_.-]*$') | list | length == 0
+
+    - name: Create the non-login audit account
+      ansible.builtin.user:
+        name: agent-audit
+        system: true
+        groups: ''
+        home: /var/lib/agent-probe
+        shell: /usr/sbin/nologin
+        generate_ssh_key: true
+        ssh_key_type: ed25519
+        ssh_key_file: id_ed25519
+        ssh_key_comment: pi-report-only
+
+    - name: Keep pinned SSH settings separate from the audit account
+      ansible.builtin.file:
+        path: /etc/agent-audit
+        state: directory
+        owner: root
+        mode: '0755'
+
+- name: Publish expected hosts independently of the last report
+  ansible.builtin.copy:
+    dest: "{{ textfile_dir }}/agent_expected.prom"
+    mode: "0644"
+    content: |
+      {% for host in agent_audit_targets %}
+      agent_audit_expected{host="{{ host }}"} 1
+      {% endfor %}
+  when: agent_audit_enabled | bool
+
+- name: Install collector status publisher
+  ansible.builtin.copy:
+    src: audit-status
+    dest: /usr/local/sbin/audit-status
+    mode: "0755"
+  when: agent_audit_enabled | bool
+
+- name: Install the Pi agent drift auditor script
+  ansible.builtin.copy:
+    src: agent-drift-audit
+    dest: /usr/local/sbin/agent-drift-audit
+    mode: "0755"
+  when: agent_audit_enabled | bool
+
+- name: Install the Pi agent drift audit service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/agent-drift-audit.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Audit agent hosts against git manifests and write Prometheus metrics
+      After=network-online.target tailscaled.service
+      Wants=network-online.target
+
+      [Service]
+      Type=oneshot
+      User=agent-audit
+      NoNewPrivileges=yes
+      ProtectSystem=strict
+      ProtectHome=yes
+      PrivateTmp=yes
+      PrivateDevices=yes
+      ProtectKernelTunables=yes
+      ProtectKernelModules=yes
+      ProtectControlGroups=yes
+      RestrictSUIDSGID=yes
+      RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+      TimeoutStartSec={{ 260 * (agent_audit_targets | length) }}
+      StandardOutput=file:/run/agent-drift.buffer
+      StandardError=journal
+      ExecStartPre=+/usr/bin/truncate -s 0 /run/agent-drift.buffer
+      ExecStart=/usr/local/sbin/agent-drift-audit {{ agent_audit_targets | join(' ') }}
+      ExecStartPost=+/bin/sh -ec '/usr/local/sbin/write-agent-metrics {{ textfile_dir }} < /run/agent-drift.buffer'
+      ExecStopPost=+/usr/local/sbin/audit-status {{ textfile_dir }}
+  when: agent_audit_enabled | bool
+
+- name: Install the Pi agent drift audit timer
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/agent-drift-audit.timer
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Run daily agent host drift audit
+
+      [Timer]
+      OnCalendar=daily
+      RandomizedDelaySec=15m
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+  when: agent_audit_enabled | bool
+
+- name: Start the Pi agent drift audit timer
+  ansible.builtin.systemd_service:
+    name: agent-drift-audit.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: agent_audit_enabled | bool and not ansible_check_mode

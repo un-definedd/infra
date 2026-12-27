@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Run probe and heartbeat tests without SSH, network access or notifications."""
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+from unittest.mock import patch
+
+base = Path(__file__).resolve().parents[1]
+watch = runpy.run_path(str(base / 'audit/pi-watch'))
+with tempfile.TemporaryDirectory() as tmp:
+    sent = []
+    state = Path(tmp) / 'failures'
+    for up in (True, False, False, True, False, False):
+        watch['check'](state, up, sent.append)
+    assert not sent
+    for up in (False, False, True, True):
+        watch['check'](state, up, sent.append)
+    assert len(sent) == 2 and sent[1].startswith('Recovered')
+
+probe = runpy.run_path(str(base / 'roles/monitoring/files/agent-drift-audit'))
+def sample(name):
+    return (f'agent_audit_{name}{{host="demo"}} {int(name == "reachable")}\n').encode()
+
+valid = b''.join(map(sample, probe['FIELDS']))
+for payload, rc, result in [
+    (valid, 0, (1, 0)),
+    (valid, 255, (0, 0)),
+    (valid, 1, (1, 1)),
+    (valid + sample('drift'), 0, (1, 1)),
+    (valid.replace(b'demo', b'other'), 0, (1, 1)),
+    (sample('reachable'), 0, (1, 1)),
+    (valid + b'other_metric 1', 0, (1, 1)),
+]:
+    with patch('subprocess.run', return_value=subprocess.CompletedProcess([], rc, payload)):
+        report = probe['collect']('demo')
+    assert (report['reachable'], report['failed']) == result
+print('Collector and heartbeat checks passed')

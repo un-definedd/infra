@@ -324,8 +324,8 @@ cat > "$tmp/audit-fixture.json" <<'JSON'
       {
         "task": {"name": "agent_tools : Check provider CLIs and any extra commands on the user's PATH"},
         "hosts": {
-          "clean-host": {"stdout": "[]"},
-          "drifted-host": {"stdout": "[\"agy\"]"}
+          "clean-host": {"tool_probe": "[]"},
+          "drifted-host": {"tool_probe": "[\"agy\"]"}
         }
       },
       {

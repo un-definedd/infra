@@ -10,7 +10,7 @@ The runner pins Ansible Core. Choose the inventory by command.
 | `./run agents cloud-init` | Local stdout (`#cloud-config`) | Public SSH key on the controller |
 | `./run agents bootstrap --limit <host>` | One host in `bootstrap_hosts` ([Agent hosts](agents.md#bootstrap-a-new-linux-host)) | SSH as the user running the agents |
 | `./run agents audit` or `./run agents apply` | [Agent hosts](agents.md) | SSH as the user running the agents |
-| `./run agents report [--lock-only] [--push]` | [Agent hosts](agents.md#drift-monitoring) → Pi textfile collector | SSH to agent hosts (runs daily on Pi) |
+| `./run agents report [--lock-only]` | [Agent hosts](agents.md#drift-monitoring) (local report) | SSH to agent hosts |
 
 The inventories have independent variables. Keep each host in one inventory.
 The default for direct ansible-playbook commands is the home inventory.

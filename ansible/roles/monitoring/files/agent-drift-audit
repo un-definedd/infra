@@ -1,43 +1,44 @@
-#!/usr/bin/env bash
-# Sync read-only home-server and dotfiles mirrors, run a lock-only agent drift
-# audit against agent_hosts, and write validated metrics for node_exporter.
-set -euo pipefail
+#!/usr/bin/python3 -I
+"""Collect only numeric audit counters from independently pinned SSH endpoints."""
+import re
+import subprocess
+import sys
+import time
 
-STATE_DIR="${AGENT_AUDIT_STATE_DIR:-/var/lib/agent-audit}"
-VENV_DIR="${AGENT_AUDIT_VENV_DIR:-/opt/agent-audit/venv}"
-TEXTFILE_DIR="${AGENT_AUDIT_TEXTFILE_DIR:-/var/lib/node_exporter/textfile}"
-HOME_SERVER_REPO="${AGENT_AUDIT_HOME_SERVER_REPO:-ssh://git@codeberg.org/un-defined/home-server.git}"
-DOTFILES_REPO="${AGENT_AUDIT_DOTFILES_REPO:-ssh://git@codeberg.org/un-defined/.dotfiles.git}"
-BRANCH="${AGENT_AUDIT_BRANCH:-main}"
+FIELDS = ('reachable', 'failed', 'drift', 'changed_tasks', 'missing_commands', 'local_overrides')
 
-export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no"
-export ANSIBLE_PLAYBOOK="${VENV_DIR}/bin/ansible-playbook"
-export ANSIBLE_LOCAL_TEMP="${STATE_DIR}/tmp"
 
-mkdir -p "${STATE_DIR}/repos" "${STATE_DIR}/tmp"
+def collect(host):
+    try:
+        result = subprocess.run(['ssh', '-F', f'/etc/agent-audit/{host}.conf', host, 'report'],
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=240)
+        if result.returncode == 255:
+            return dict.fromkeys(FIELDS, 0)
+        if result.returncode or len(result.stdout) > 16384:
+            raise ValueError('probe failed')
+        counters = {}
+        for line in result.stdout.decode().splitlines():
+            if line.startswith(('#', 'agent_audit_timestamp_seconds ', 'agent_audit_hosts_total ')):
+                continue
+            match = re.fullmatch(r'agent_audit_([a-z_]+)\{host="' + re.escape(host) + r'"\} ([0-9]{1,9})', line)
+            if not match or match[1] in counters:
+                raise ValueError('invalid sample')
+            counters[match[1]] = int(match[2])
+        if set(counters) != set(FIELDS) or any(counters[k] > 1 for k in FIELDS[:3]):
+            raise ValueError('incomplete counters')
+        return counters
+    except (ValueError, subprocess.TimeoutExpired) as exc:
+        print(f'{host}: {type(exc).__name__}', file=sys.stderr)
+        return dict(dict.fromkeys(FIELDS, 0), reachable=1, failed=1)
 
-sync_repo() {
-  local url="$1" dir="$2"
-  if [[ -d "${dir}/.git" ]]; then
-    git -C "$dir" remote set-url origin "$url"
-    git -C "$dir" fetch --prune --depth 1 origin "$BRANCH"
-    git -C "$dir" checkout -B "$BRANCH" FETCH_HEAD
-    git -C "$dir" clean -fdx
-  else
-    rm -rf "$dir"
-    git clone --depth 1 --branch "$BRANCH" "$url" "$dir"
-  fi
-}
 
-sync_repo "$HOME_SERVER_REPO" "${STATE_DIR}/repos/home-server"
-sync_repo "$DOTFILES_REPO" "${STATE_DIR}/repos/dotfiles"
-
-payload="$("${STATE_DIR}/repos/home-server/ansible/run" agents report \
-  --dotfiles "${STATE_DIR}/repos/dotfiles/home" \
-  --lock-only)"
-
-if [[ -w "$TEXTFILE_DIR" ]]; then
-  printf '%s\n' "$payload" | /usr/local/sbin/write-agent-metrics "$TEXTFILE_DIR"
-else
-  printf '%s\n' "$payload" | sudo -n /usr/local/sbin/write-agent-metrics "$TEXTFILE_DIR"
-fi
+if __name__ == '__main__':
+    hosts = sys.argv[1:]
+    if not hosts or len(set(hosts)) != len(hosts) or not all(
+            re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9_.-]*', h) for h in hosts):
+        raise SystemExit('Expected unique host aliases')
+    for host in hosts:
+        for field, value in collect(host).items():
+            print(f'agent_audit_{field}{{host="{host}"}} {value}')
+    print(f'agent_audit_hosts_total {len(hosts)}')
+    print(f'agent_audit_timestamp_seconds {int(time.time())}')
