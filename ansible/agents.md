@@ -90,16 +90,44 @@ from an empty instance to a ready coding host without T3OS:
    - Connect T3 Code from the host (for example `t3 up` or `t3 pair --tailscale`)
      or link the environment from your main T3 Code app, then sign into each
      provider in that environment's settings.
-   - Once bootstrapped, move the alias from `bootstrap_hosts` to `agent_hosts`
-     (keeping any `agent_mise_packages` / `agent_manage_t3code` overrides you
-     want for ongoing runs) and use `./run agents audit` and `./run agents apply`
-     for routine drift management.
+   - Keep the alias in `bootstrap_hosts` to retain its tool and service defaults.
+     Routine audit and apply skip first-boot tasks. If moving the alias directly
+     under `agent_hosts`, carry over `agent_personal_tools: true` and the other
+     group defaults you still want.
+
+## Personal Linux tool profile
+
+New bootstrap hosts and the existing VPS consume `home/.chezmoidata/tools.yaml`
+from the dotfiles checkout. The role selects `tools.shared`, then
+`tools.personal.shared`, then `tools.personal.server`. Desktop and work
+entries stay on the controller. Ansible filters disabled providers before
+installing any commands. The server needs neither chezmoi nor an age identity.
+
+Add a pinned command to `personal.shared` for both desktop and server, or
+`personal.server` for all personal servers. For example, `tool: {version: "1.2.3"}`
+uses the command name as its mise package. Set `package` for aliases and
+`options` for simple backend options. Use a single version per server command.
+
+1. On Arch, run `chezmoi apply` to update the local profile.
+2. Run `./run agents audit --limit t3os --tags tools`, then
+   `./run agents apply --limit t3os --tags tools` and repeat the audit.
+3. Publish dotfiles before publishing any dependent playbook changes.
+   The Pi reads main and reports drift. It does not apply updates.
+
+Missing pins count as changes even if an older executable exists.
+The role compares the selected binary to the one found on the SSH PATH.
+A shadowed command blocks apply until its PATH precedence is fixed.
+Removing a declaration stops management and leaves installed files intact.
 
 ## Optional host capabilities
 
 Enable these independently in a host or group. Omit them for a settings-only
 and skills-only deployment. See [the inventory](inventories/agents/hosts.yml).
 
+- `agent_personal_tools: true` selects the catalog above. Use
+  `agent_host_commands` to exempt commands maintained by native installers.
+  These receive presence checks only. For example, the existing VPS owns
+  Claude, Codex and GitHub CLI. Provider authentication stays local.
 - `agent_mise_packages` maps executable names to pinned mise packages. The
   tools role installs missing versions under the login user and links them into
   `~/.local/bin`. Put that directory on the agent PATH. Keep the mise installs

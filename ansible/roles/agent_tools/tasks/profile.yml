@@ -1,0 +1,30 @@
+- name: Select shared and personal server commands from dotfiles
+  ansible.builtin.set_fact:
+    server_tools: >-
+      {{ catalog.shared | combine(catalog.personal.shared, catalog.personal.server)
+         | dict2items | rejectattr('key', 'in', disabled_commands) | items2dict }}
+  vars:
+    catalog: "{{ (lookup('ansible.builtin.file', agent_dotfiles ~ '/.chezmoidata/tools.yaml') | from_yaml).tools }}"
+    disabled_commands: "{{ agent_commands.keys() | difference(providers) | map('extract', agent_commands) | list }}"
+
+- name: Require an exact version for each shared server package
+  ansible.builtin.assert:
+    that:
+      - item.value.version is string
+      - item.value.version is match('^[0-9]+[.][0-9]+([.][0-9]+)*([+-][a-zA-Z0-9.-]+)?$')
+    quiet: true
+    fail_msg: "Pin {{ item.key }} to a release in tools.yaml before installing."
+  loop: "{{ server_tools | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Resolve pinned mise packages except commands owned by the host
+  ansible.builtin.set_fact:
+    agent_mise_packages: "{{ agent_mise_packages | default({}) | combine({item.key: package}) }}"
+  vars:
+    options: "{{ item.value.options | default({}) | items | map('join', '=') | join(',') }}"
+    package: "{{ item.value.package | default(item.key) }}{{ '[' ~ options ~ ']' if options else '' }}@{{ item.value.version }}"
+  loop: "{{ server_tools | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: item.key not in (agent_host_commands | default([]))

@@ -1,3 +1,7 @@
+- name: Load the personal server tool profile
+  ansible.builtin.include_tasks: profile.yml
+  when: agent_personal_tools | default(false)
+
 - name: Install selected mise packages
   ansible.builtin.include_tasks: mise.yml
   when: agent_mise_packages | default({}) | length > 0
@@ -14,7 +18,7 @@
       - |
         import json, shutil, sys
         print(json.dumps([name for name in json.loads(sys.argv[1]) if not shutil.which(name)]))
-      - "{{ (providers | map('extract', agent_commands) | list + (agent_extra_commands | default([]))) | unique | to_json }}"
+      - "{{ (providers | map('extract', agent_commands) | list + (agent_extra_commands | default([])) + (server_tools | default({}) | list) + (agent_mise_packages | default({}) | list)) | unique | to_json }}"
   changed_when: false
   check_mode: false
   register: agent_tools_result

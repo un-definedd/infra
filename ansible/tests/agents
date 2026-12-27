@@ -24,7 +24,8 @@ agent_hosts:
   hosts:
     fixture:
       ansible_connection: local
-      agent_mise_packages: {demo: demo@1.0}
+      agent_personal_tools: true
+      agent_host_commands: [claude]
       agent_manage_t3code: true
       agent_install_claude_plugins: true
     minimal:
@@ -96,6 +97,18 @@ done
 
 dot="$HOME/.dotfiles/home"
 mkdir -p "$dot"/{.chezmoidata,.chezmoitemplates/personal,dot_agents/skills/local,dot_claude/skills}
+cat > "$dot/.chezmoidata/tools.yaml" <<'YAML'
+tools:
+  shared: {}
+  personal:
+    shared:
+      demo: {package: "forgejo:example/demo", version: "1.0", options: {bin: demo}}
+      claude: {version: "1.0"}
+    desktop: {desktop-only: {version: "1.0"}}
+    server: {}
+  work:
+    wsl: {work-only: {version: "1.0"}}
+YAML
 cat > "$dot/.chezmoitemplates/personal/agents.yaml" <<'YAML'
 agents:
   claude:
@@ -166,6 +179,7 @@ echo '{"providerInstances":{"existing":{"driver":"codex"}},"idleCompaction":"nev
 cat > "$tmp/bin/mise" <<'SH'
 #!/usr/bin/env bash
 set -eu
+[[ ${2#--tool=} == "forgejo:example/demo[bin=demo]@1.0" ]]
 bin="$HOME/.local/share/mise/installs/demo/1.0/demo"
 case "$1" in
   which) [[ -f $bin ]] || { echo "demo is not installed" >&2; exit 1; }; echo "$bin" ;;
@@ -194,6 +208,14 @@ grep -q 'claude.theme' "$tmp/report"
 run_profile apply fixture --diff
 test -x "$HOME/.local/bin/demo"
 test -f "$HOME/plugin"
+# A stale executable must not hide a missing pinned version.
+mkdir -p "$HOME/.local/share/mise/installs/demo/0.9"
+mv "$HOME/.local/share/mise/installs/demo/"{1.0,0.9}/demo
+ln -sfn "$HOME/.local/share/mise/installs/demo/0.9/demo" "$HOME/.local/bin/demo"
+run_profile audit fixture --tags tools
+grep -Eq 'changed=[1-9]' "$tmp/report"
+test ! -e "$HOME/.local/share/mise/installs/demo/1.0/demo"
+run_profile apply fixture --tags tools
 test -f "$HOME/.claude/skills/local/SKILL.md"
 test -f "$HOME/.gemini/config/skills/external/SKILL.md"
 test ! -e "$HOME/.gemini/config/skills/local"
@@ -251,7 +273,7 @@ fi
 test "$(readlink "$HOME/.local/bin/demo")" = /bin/true
 
 # Verify local.yml inventory merging and agent_bootstrap pre-tasks without network.
-mkdir -p "$HOME/.local/bin"
+rm "$HOME/.local/bin/demo"
 cat > inventories/agents/local.yml <<YAML
 bootstrap_hosts:
   hosts:
@@ -259,12 +281,12 @@ bootstrap_hosts:
       ansible_connection: local
       agent_providers: [codex]
       agent_bootstrap_t3code: false
-      agent_mise_packages: {}
       agent_extra_commands: []
       agent_skill_source: "$tmp/source"
 YAML
 ./run agents bootstrap --limit fresh > "$tmp/bootstrap-report"
 grep -q 'failed=0' "$tmp/bootstrap-report"
+test -x "$HOME/.local/bin/demo"
 ./run agents bootstrap --limit fresh > "$tmp/bootstrap-report"
 grep -q 'changed=0' "$tmp/bootstrap-report"
 
