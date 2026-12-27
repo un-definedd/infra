@@ -1,0 +1,22 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "scripts": [
+    {
+      "name": "Setup",
+      "icon": "configure",
+      "command": "mise install && mise run setup",
+      "runOnWorktreeCreate": true,
+      "async": false
+    },
+    {
+      "name": "Test agents",
+      "icon": "test",
+      "command": "mise run test"
+    },
+    {
+      "name": "Audit agents",
+      "icon": "lint",
+      "command": "mise run audit"
+    }
+  ]
+}

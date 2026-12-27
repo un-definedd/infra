@@ -1,0 +1,14 @@
+[tools]
+uv = "0.14.0"
+
+[tasks.setup]
+description = "Verify pinned repository tooling"
+run = "uv --version"
+
+[tasks.test]
+description = "Run isolated agent profile integration tests"
+run = "./ansible/tests/agents"
+
+[tasks.audit]
+description = "Audit configured agent hosts without making changes"
+run = "./ansible/run agents audit"
