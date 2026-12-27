@@ -96,7 +96,9 @@
       - python3
       - -c
       - |
-        import subprocess, sys
+        import os, subprocess, sys
+        # A first install has no links yet, and scripts such as npx start with node.
+        os.environ['PATH'] = sys.argv[2] + ':' + os.environ['PATH']
         # Tools disagree on the exit code of --version. Only a binary that cannot run fails.
         try:
             rc = subprocess.run([sys.argv[1], '--version'], stdin=subprocess.DEVNULL,
@@ -106,6 +108,7 @@
         if rc < 0 or rc in (126, 127):
             sys.exit(f"{sys.argv[1]} does not run: exit {rc}")
       - "{{ item.stdout }}"
+      - "{{ mise_after.results | map(attribute='stdout') | select | map('dirname') | unique | join(':') }}"
   loop: "{{ mise_after.results }}"
   loop_control:
     label: "{{ item.item.key }}"

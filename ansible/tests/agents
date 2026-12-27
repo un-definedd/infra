@@ -206,7 +206,12 @@ version=${2##*@}
 bin="$HOME/.local/share/mise/installs/demo/$version/demo"
 case "$1" in
   which) [[ -f $bin ]] || { echo "demo is not installed" >&2; exit 1; }; echo "$bin" ;;
-  install) mkdir -p "$(dirname "$bin")"; printf '#!/bin/sh\nexit 2\n' > "$bin"; chmod +x "$bin" ;;
+  install)
+    mkdir -p "$(dirname "$bin")"
+    # Needs a runtime that is installed beside it and not linked yet, as npx needs node.
+    printf '#!/usr/bin/env demo-runtime\n' > "$bin"
+    printf '#!/bin/sh\nexit 2\n' > "$(dirname "$bin")/demo-runtime"
+    chmod +x "$bin" "$(dirname "$bin")/demo-runtime" ;;
   *) exit 1 ;;
 esac
 SH
