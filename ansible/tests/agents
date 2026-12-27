@@ -8,7 +8,7 @@ export UV_CACHE_DIR="${UV_CACHE_DIR:-$(uv cache dir)}"
 export HOME="$tmp/user" XDG_CONFIG_HOME="$tmp/config"
 export ANSIBLE_VAULT_PASSWORD_FILE="$tmp/does-not-exist"
 mkdir -p "$tmp/project/inventories/agents" "$tmp/provisioning" "$HOME"
-cp -r run site.yml patch.yml agents.yml skills-lock.yml ansible.cfg library module_utils scripts "$tmp/project/"
+cp -r run site.yml patch.yml agents.yml skills-lock.yml ansible.cfg callback_plugins library module_utils scripts "$tmp/project/"
 cp -r inventories/agents/group_vars "$tmp/project/inventories/agents/"
 cp -r ../provisioning/cloud-init "$tmp/provisioning/"
 cp roles/monitoring/files/write-agent-metrics "$tmp/write-agent-metrics"
@@ -275,6 +275,10 @@ grep -q 'changed=0' "$tmp/bootstrap-report"
   -e "agent_skill_source=$tmp/nonexistent-skills" \
   -e "agent_skill_verify_sources=false" > "$tmp/lock-only-audit"
 grep -q 'failed=0' "$tmp/lock-only-audit"
+./run agents report --limit minimal --dotfiles "$dot" --lock-only --timestamp 1700000001 > "$tmp/live-metrics.prom"
+grep -qx 'agent_audit_timestamp_seconds 1700000001' "$tmp/live-metrics.prom"
+grep -qx 'agent_audit_reachable{host="minimal"} 1' "$tmp/live-metrics.prom"
+grep -qx 'agent_audit_failed{host="minimal"} 0' "$tmp/live-metrics.prom"
 if ./run agents apply --limit fixture --tags skills \
   -e "agent_dotfiles=$dot" \
   -e "agent_skill_source=$tmp/nonexistent-skills" \

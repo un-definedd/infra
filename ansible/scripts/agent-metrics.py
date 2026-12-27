@@ -106,7 +106,8 @@ def run_audit(limit: str | None, dotfiles: Path | None, lock_only: bool) -> str:
     if lock_only:
         cmd.extend(["-e", "agent_skill_verify_sources=false"])
     env = os.environ.copy()
-    env["ANSIBLE_STDOUT_CALLBACK"] = "ansible.builtin.json"
+    env["ANSIBLE_CALLBACK_PLUGINS"] = str(ANSIBLE_DIR / "callback_plugins")
+    env["ANSIBLE_STDOUT_CALLBACK"] = "agent_json"
     env["ANSIBLE_LOAD_CALLBACK_PLUGINS"] = "1"
     proc = subprocess.run(cmd, capture_output=True, text=True, env=env)
     if not proc.stdout.strip():
