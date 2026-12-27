@@ -183,17 +183,17 @@ module and, if needed, an entry in the skill link mapping.
 ## Where the desired state lives
 
 The controller reads selected public manifests from `~/.dotfiles/home`.
-Override `agent_dotfiles` and `agent_skill_source` with absolute controller
-paths if your checkouts differ. It does not apply the desktop chezmoi profile.
+Override `agent_dotfiles` with an absolute controller path if your checkout
+differs. It does not apply the desktop chezmoi profile.
 
 - [Settings](roles/agent_settings/tasks/main.yml) reads
   `.chezmoitemplates/personal/agents.yaml`. Review the Claude status command
   as executable code. Only the named fields travel to a host.
 - [Skills](roles/agent_skills/tasks/main.yml) reads `.chezmoidata/skills.yaml`,
-  the tracked `dot_agents/skills/` trees, local chezmoi link declarations
-  and declared external trees installed in `~/.agents/skills/`. The controller
-  must have those sources. Install any missing ones through the dotfiles
-  workflow. Unlisted and work-only skills stay off the target.
+  the tracked `dot_agents/skills/` trees, and local chezmoi link declarations.
+  External skills are installed directly on each target via `bun x skills@latest`
+  (matching Arch's dotfiles workflow), and tracked local skills sync from
+  `.dotfiles`. Unlisted and work-only skills stay off the target.
 - [Tools](roles/agent_tools/tasks/main.yml) checks the SSH user's PATH for
   selected provider commands and any host-specific extras.
 
@@ -218,36 +218,29 @@ created paths. Changes are atomic per file. Avoid simultaneous config edits.
 
 ### Updating skills
 
-A checked-in [lock](inventories/agents/skills.lock.json) pins relative filenames,
-contents and executable bits. Source changes stop a full apply before any
-provider settings are changed. Audit sends the digests and link plan only.
-After inspecting source changes on the controller, refresh the pins explicitly.
+Edit `.chezmoidata/skills.yaml` (or tracked local skills under
+`home/dot_agents/skills/`) in `.dotfiles`, commit and push, then run
+`./run agents apply --tags skills` from any machine with `.dotfiles` and
+`home-server` cloned—no local `~/.agents/skills/` copy or lockfile is needed.
 
-```sh
-./run agents lock --check --diff
-./run agents lock
-git diff -- inventories/agents/skills.lock.json
-./run agents audit
-```
-
-Review and commit the lock with the corresponding manifest change. It records
-hashes only. It cannot restore missing sources. Treat skills as executable
-code and keep credentials out of their directories.
-
-Apply stages each approved version under
-`~/.local/share/agent-profile/skills/<name>/<digest>`. A relative link in
-`~/.agents/skills/` selects the version. Provider links point to that shared
-entry. Upgrades switch the link only when the old version is intact.
-Existing user copies, edited skills and conflicting links remain local.
-Removing a declaration stops future management. Old versions stay on disk
-for rollback. No automatic pruning runs.
+- External skills are installed into `~/.agents/skills/<name>` via
+  `bun x skills@latest add <repo> --global --yes --copy --agent pi --skill ...`
+  when missing, and linked into each selected provider directory (`.claude/skills`,
+  `.gemini/config/skills`).
+- Tracked local skills from `dot_agents/skills/` are staged under
+  `~/.local/share/agent-profile/skills/<name>/<digest>` and linked atomically so
+  edits propagate cleanly while preserving any local overrides.
+- Removing a declaration stops future management and leaves existing files on
+  disk. Any fresh machine with `uv`, SSH access, and clones of `.dotfiles` and
+  `home-server` can run `bootstrap`, `audit`, and `apply` without your Arch
+  laptop.
 
 ## Drift monitoring
 
 The Pi runs a daily collection with a dedicated non-login user. Each approved
 host answers one fixed SSH command, `report`. Its local, administrator-installed
 [probe](audit/report) reads selected data from both Codeberg main branches,
-runs Ansible locally in check mode, verifies external skills against the lock,
+runs Ansible locally in check mode, checks declared skills and provider links,
 and returns numeric metrics. No downloaded playbook or inventory plugin runs.
 The probe uses the development user's existing Git access and checks their
 local files. A compromised host can misreport its own state.
@@ -311,5 +304,5 @@ into a temporary project, uses a disposable HOME and local inventory, and
 requires no Vault key. It covers inventory isolation, cloud-init rendering and
 validation, bootstrap opt-in guards and local runs, drift metrics reporting and
 validation, check mode, a provider subset, updates, idempotence, unmanaged
-keys, source pinning and local edits. The tests use stand-in CLIs for optional
+keys, `bun x skills` installs, and local edits. The tests use stand-in CLIs for optional
 installs and a temporary server configuration.

@@ -97,14 +97,12 @@ def render_prometheus(hosts: dict[str, dict[str, int]], timestamp: int) -> str:
     return "\n".join(lines) + "\n"
 
 
-def run_audit(limit: str | None, dotfiles: Path | None, lock_only: bool) -> str:
+def run_audit(limit: str | None, dotfiles: Path | None) -> str:
     cmd = [str(ANSIBLE_DIR / "run"), "agents", "audit"]
     if limit:
         cmd.extend(["--limit", limit])
     if dotfiles is not None:
         cmd.extend(["-e", f"agent_dotfiles={dotfiles}"])
-    if lock_only:
-        cmd.extend(["-e", "agent_skill_verify_sources=false"])
     env = os.environ.copy()
     env["ANSIBLE_CALLBACK_PLUGINS"] = str(ANSIBLE_DIR / "callback_plugins")
     env["ANSIBLE_STDOUT_CALLBACK"] = "agent_json"
@@ -122,12 +120,7 @@ def main() -> int:
     parser.add_argument(
         "--dotfiles",
         type=Path,
-        help="Override agent_dotfiles path (e.g. a read-only git checkout on the Pi)",
-    )
-    parser.add_argument(
-        "--lock-only",
-        action="store_true",
-        help="Audit external skills against skills.lock.json without local ~/.agents/skills copies",
+        help="Override agent_dotfiles path (e.g. a read-only git checkout)",
     )
     parser.add_argument(
         "--from-json",
@@ -146,7 +139,7 @@ def main() -> int:
         raw = (
             args.from_json.read_text(encoding="utf-8")
             if args.from_json
-            else run_audit(args.limit, args.dotfiles, args.lock_only)
+            else run_audit(args.limit, args.dotfiles)
         )
         data = parse_json_payload(raw)
         hosts = extract_host_metrics(data)

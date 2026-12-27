@@ -7,8 +7,8 @@ trap 'rm -rf "$tmp"' EXIT
 export UV_CACHE_DIR="${UV_CACHE_DIR:-$(uv cache dir)}"
 export HOME="$tmp/user" XDG_CONFIG_HOME="$tmp/config"
 export ANSIBLE_VAULT_PASSWORD_FILE="$tmp/does-not-exist"
-mkdir -p "$tmp/project/inventories/agents" "$tmp/provisioning" "$HOME"
-cp -r run site.yml patch.yml agents.yml skills-lock.yml ansible.cfg callback_plugins library module_utils scripts "$tmp/project/"
+mkdir -p "$tmp/project/inventories/agents" "$tmp/provisioning" "$tmp/bin" "$HOME"
+cp -r run site.yml patch.yml agents.yml ansible.cfg callback_plugins library module_utils scripts "$tmp/project/"
 cp -r inventories/agents/group_vars "$tmp/project/inventories/agents/"
 cp -r ../provisioning/cloud-init "$tmp/provisioning/"
 cp roles/monitoring/files/write-agent-metrics "$tmp/write-agent-metrics"
@@ -35,6 +35,24 @@ agent_hosts:
     bootstrap_hosts:
       hosts: {}
 YAML
+
+# Stand-in bun CLI that simulates `bun x skills@latest add ... --skill <names>`.
+cat > "$tmp/bin/bun" <<'SH'
+#!/usr/bin/env bash
+set -eu
+[[ "$1" == x && "$2" == skills@latest && "$3" == add ]]
+repo="$4"
+shift 4
+while [[ $# -gt 0 && "$1" != --skill ]]; do shift; done
+[[ "${1:-}" == --skill ]]
+shift
+for name in "$@"; do
+  mkdir -p "$HOME/.agents/skills/$name"
+  printf 'from %s\n' "$repo" > "$HOME/.agents/skills/$name/SKILL.md"
+done
+SH
+chmod +x "$tmp/bin/bun"
+export PATH="$tmp/bin:$HOME/.local/bin:$PATH"
 
 # Cloud-init renderer validates arguments and produces valid #cloud-config YAML.
 core=$(awk -F'"' '/^readonly CORE=/ { print $2 }' run)
@@ -130,21 +148,15 @@ agents:
 YAML
 cat > "$dot/.chezmoidata/skills.yaml" <<'YAML'
 skills:
-  - {skills: [external]}
-  - {skills: [work-only], context: work}
+  - {repo: example/skills, skills: [external]}
+  - {repo: example/work, skills: [work-only], context: work}
 skillLinks:
   personal: [.claude/skills, .gemini/config/skills]
 YAML
-mkdir -p "$HOME/.agents/skills/external"
-echo hello > "$HOME/.agents/skills/external/SKILL.md"
 echo own > "$dot/dot_agents/skills/local/SKILL.md"
 echo ../../.agents/skills/local > "$dot/dot_claude/skills/symlink_local"
-./run agents lock
-# Separate the simulated controller's installed sources from the target.
-mv "$HOME/.agents/skills" "$tmp/source"
-rmdir "$HOME/.agents"
 run_profile() {
-  ./run agents "$1" --limit "$2" -e "agent_skill_source=$tmp/source" "${@:3}" > "$tmp/report" || {
+  ./run agents "$1" --limit "$2" "${@:3}" > "$tmp/report" || {
     cat "$tmp/report"
     return 1
   }
@@ -162,6 +174,7 @@ run_profile apply minimal
 test ! -e "$HOME/.t3"
 test -f "$HOME/.codex/config.toml"
 test -f "$HOME/.agents/skills/external/SKILL.md"
+test -f "$HOME/.agents/skills/local/SKILL.md"
 test ! -e "$HOME/.claude"
 test ! -e "$HOME/.gemini"
 test ! -e "$HOME/.agents/skills/work-only"
@@ -174,7 +187,7 @@ cat > "$HOME/.codex/config.toml" <<'TOML'
 command = "test-sentinel"
 TOML
 echo '{"theme":"light","env":{"PRIVATE":"test-sentinel"}}' > "$HOME/.claude/settings.json"
-mkdir -p "$tmp/bin" "$HOME/.t3/userdata"
+mkdir -p "$HOME/.t3/userdata"
 echo '{"providerInstances":{"existing":{"driver":"codex"}},"idleCompaction":"never"}' > "$HOME/.t3/userdata/settings.json"
 cat > "$tmp/bin/mise" <<'SH'
 #!/usr/bin/env bash
@@ -197,7 +210,6 @@ case "$2" in
 esac
 SH
 chmod +x "$tmp/bin/"*
-export PATH="$tmp/bin:$HOME/.local/bin:$PATH"
 run_profile audit fixture --diff
 test ! -e "$HOME/.local/bin/demo"
 test ! -e "$HOME/plugin"
@@ -240,21 +252,21 @@ PY
 run_profile apply fixture
 grep -q 'changed=0' "$tmp/report"
 sed -i 's/model: first$/model: second/;s/{first:/{second:/' "$dot/.chezmoitemplates/personal/agents.yaml"
-echo updated > "$tmp/source/external/SKILL.md"
-if run_profile audit fixture --tags skills > "$tmp/expected-error" 2>&1; then
-  echo 'Unexpectedly accepted an unreviewed change' >&2
-  exit 1
-fi
-grep -q 'Review changed skill sources' "$tmp/expected-error"
-./run agents lock -e "agent_skill_source=$tmp/source"
+echo updated > "$dot/dot_agents/skills/local/SKILL.md"
+sed -i 's/skills: \[external\]/skills: [external, added]/' "$dot/.chezmoidata/skills.yaml"
+run_profile audit fixture --tags skills
+grep -Eq 'changed=[1-9]' "$tmp/report"
+test ! -e "$HOME/.agents/skills/added"
 run_profile apply fixture
 grep -q 'second' "$HOME/.codex/config.toml"
 grep -q 'second' "$HOME/.claude/settings.json"
-grep -q 'updated' "$HOME/.claude/skills/external/SKILL.md"
-echo edited > "$HOME/.agents/skills/external/SKILL.md"
+grep -q 'updated' "$HOME/.claude/skills/local/SKILL.md"
+test -f "$HOME/.claude/skills/added/SKILL.md"
+test -f "$HOME/.gemini/config/skills/added/SKILL.md"
+echo edited > "$HOME/.agents/skills/local/SKILL.md"
 run_profile apply fixture
-grep -q 'edited' "$HOME/.agents/skills/external/SKILL.md"
-grep -q 'external' "$tmp/report"
+grep -q 'edited' "$HOME/.agents/skills/local/SKILL.md"
+grep -q 'local' "$tmp/report"
 sed -i 's/model = "second"/model = "local"/' "$HOME/.codex/config.toml"
 run_profile apply fixture --tags settings
 grep -q 'edited managed block' "$tmp/report"
@@ -282,7 +294,6 @@ bootstrap_hosts:
       agent_providers: [codex]
       agent_bootstrap_t3code: false
       agent_extra_commands: []
-      agent_skill_source: "$tmp/source"
 YAML
 ./run agents bootstrap --limit fresh > "$tmp/bootstrap-report"
 grep -q 'failed=0' "$tmp/bootstrap-report"
@@ -290,25 +301,11 @@ test -x "$HOME/.local/bin/demo"
 ./run agents bootstrap --limit fresh > "$tmp/bootstrap-report"
 grep -q 'changed=0' "$tmp/bootstrap-report"
 
-# Verify lock-only audit works without local external skill trees (Pi 24/7 mode)
-# and that skipping source verification is refused during apply.
-./run agents audit --limit fixture --tags skills \
-  -e "agent_dotfiles=$dot" \
-  -e "agent_skill_source=$tmp/nonexistent-skills" \
-  -e "agent_skill_verify_sources=false" > "$tmp/lock-only-audit"
-grep -q 'failed=0' "$tmp/lock-only-audit"
-./run agents report --limit minimal --dotfiles "$dot" --lock-only --timestamp 1700000001 > "$tmp/live-metrics.prom"
+# Verify live metrics reporter without any skill lockfile or local skill cache.
+./run agents report --limit minimal --dotfiles "$dot" --timestamp 1700000001 > "$tmp/live-metrics.prom"
 grep -qx 'agent_audit_timestamp_seconds 1700000001' "$tmp/live-metrics.prom"
 grep -qx 'agent_audit_reachable{host="minimal"} 1' "$tmp/live-metrics.prom"
 grep -qx 'agent_audit_failed{host="minimal"} 0' "$tmp/live-metrics.prom"
-if ./run agents apply --limit fixture --tags skills \
-  -e "agent_dotfiles=$dot" \
-  -e "agent_skill_source=$tmp/nonexistent-skills" \
-  -e "agent_skill_verify_sources=false" > "$tmp/expected-error" 2>&1; then
-  echo 'Unexpectedly allowed verify_sources=false outside check mode' >&2
-  exit 1
-fi
-grep -q 'check-mode collect' "$tmp/expected-error"
 
 # Verify drift metrics reporter and Pi textfile ingest validator.
 cat > "$tmp/audit-fixture.json" <<'JSON'

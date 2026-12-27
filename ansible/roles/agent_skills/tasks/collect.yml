@@ -1,11 +1,8 @@
-- name: Verify declared skill content against the reviewed lock on the controller
+- name: Read declared skills and tracked local skill trees from dotfiles
   agent_skills:
     operation: collect
     dotfiles: "{{ agent_dotfiles }}"
-    source: "{{ agent_skill_source }}"
     manifest: "{{ agent_skill_manifest }}"
-    pins: "{{ lookup('ansible.builtin.file', agent_skill_lock) | from_json }}"
-    verify_sources: "{{ agent_skill_verify_sources | default(true) }}"
     destinations: "{{ agent_skill_links | dict2items | selectattr('key', 'in', providers) | map(attribute='value') | list }}"
   delegate_to: localhost
   register: collected

@@ -6,9 +6,8 @@
 #   ./run patch.yml                 back up, patch, reboot if needed, verify DNS
 #   ./run agents cloud-init         render user-data for a fresh Linux VM
 #   ./run agents bootstrap --limit box  install the new host profile
-#   ./run agents lock --check --diff  preview updated skill hashes
 #   ./run agents audit              report agent profile drift
-#   ./run agents report [--push]    emit or push Prometheus drift metrics
+#   ./run agents report             emit Prometheus drift metrics
 #   ./run agents apply --limit box  apply to one SSH alias
 # Secrets:
 #   ./run set-key                   save the key from Bitwarden on this machine
@@ -59,7 +58,7 @@ set_key() {
 }
 
 case "${1:-}" in
-  "") die "Usage: ./run site.yml | patch.yml | agents cloud-init|bootstrap|audit|report|apply|lock | set-key | edit-secrets" ;;
+  "") die "Usage: ./run site.yml | patch.yml | agents cloud-init|bootstrap|audit|report|apply | set-key | edit-secrets" ;;
   agents)
     # The agent play uses built-ins only and runs without the home vault.
     unset ANSIBLE_VAULT_PASSWORD_FILE ANSIBLE_VAULT_IDENTITY_LIST
@@ -67,7 +66,6 @@ case "${1:-}" in
     export ANSIBLE_SSH_ARGS="-o ControlMaster=auto -o ControlPersist=60s -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no"
     case "${2:-}" in
       cloud-init) shift 2; exec uv run --no-project --with "$CORE" python ../provisioning/cloud-init/render.py "$@" ;;
-      lock) shift 2; exec uvx --from "$CORE" ansible-playbook -i localhost, skills-lock.yml "$@" ;;
       report) shift 2; exec python3 scripts/agent-metrics.py "$@" ;;
       bootstrap)
         [[ $# == 4 && $3 == --limit && $4 =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] ||
@@ -76,7 +74,7 @@ case "${1:-}" in
         ;;
       audit) mode=(--check) ;;
       apply) mode=() ;;
-      *) die "Usage: ./run agents cloud-init|bootstrap|audit|report|apply|lock [--limit host] [--tags settings,skills,tools,t3code] [--check] [--diff]" ;;
+      *) die "Usage: ./run agents cloud-init|bootstrap|audit|report|apply [--limit host] [--tags settings,skills,tools,t3code] [--check] [--diff]" ;;
     esac
     shift 2
     inventory=(-i inventories/agents/hosts.yml)
@@ -90,7 +88,7 @@ case "${1:-}" in
     ;;
   site.yml|patch.yml|edit-secrets) ;;
   set-key) set_key; exit ;;
-  *) die "Unknown playbook. Use site.yml, patch.yml or agents cloud-init|bootstrap|audit|report|apply|lock." ;;
+  *) die "Unknown playbook. Use site.yml, patch.yml or agents cloud-init|bootstrap|audit|report|apply." ;;
 esac
 
 if [[ "$1" != patch.yml ]]; then

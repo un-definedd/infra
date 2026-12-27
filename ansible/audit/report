@@ -34,7 +34,7 @@ def fetch(repo, dest, paths):
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     inventory = 'ansible/inventories/agents/'
-    fetch('home-server', root / 'infra', [inventory+'hosts.yml', inventory+'skills.lock.json'])
+    fetch('home-server', root / 'infra', [inventory+'hosts.yml'])
     fetch('.dotfiles', root / 'dot', ['home/.chezmoidata', 'home/.chezmoitemplates/personal/agents.yaml',
                                     'home/dot_agents/skills', 'home/dot_claude/skills'])
     inv = root / 'infra' / inventory
@@ -43,8 +43,7 @@ with tempfile.TemporaryDirectory() as tmp:
     if set(config) - allowed or any(x in json.dumps(config) for x in ('{{', '{%', '{#')):
         raise ValueError('Unsupported host variables in audit inventory')
     config.update(ansible_connection='local', ansible_python_interpreter='/usr/bin/python3',
-                  agent_skill_verify_sources=False, agent_dotfiles=str(root/'dot/home'),
-                  agent_skill_lock=str(inv/'skills.lock.json'))
+                  agent_dotfiles=str(root/'dot/home'))
     local = root / 'local.yml'
     local.write_text(json.dumps({'agent_hosts': {'hosts': {host: config}}}))
     run = subprocess.run(['/opt/agent-audit/venv/bin/ansible-playbook', '-i', local,
