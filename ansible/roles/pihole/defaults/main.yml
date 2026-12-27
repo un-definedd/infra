@@ -1,6 +1,6 @@
 pihole_hosts: []
-pihole_internal_domain: keshav11.dev
-pihole_internal_target: internal.keshav11.dev
+pihole_internal_domain: "{{ home_domain }}"
+pihole_internal_target: "internal.{{ home_domain }}"
 pihole_internal_names: []
 # Set pihole.password in secrets.yml to manage the admin password; empty leaves it alone.
 pihole: {}

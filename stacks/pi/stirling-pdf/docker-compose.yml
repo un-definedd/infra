@@ -1,5 +1,5 @@
 # Deployed by ansible/roles/pi_apps on the Raspberry Pi (127.0.0.1:3003).
-# Reached externally via Caddy at https://pdf.keshav11.dev.
+# Reached externally via Caddy at https://pdf.<home_domain>.
 services:
   stirling-pdf:
     image: stirlingtools/stirling-pdf:3.6.2

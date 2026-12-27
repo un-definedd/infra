@@ -34,6 +34,8 @@
     content: |
       TELEGRAM_BOT_TOKEN={{ (telegram | default({})).bot_token | default('') }}
       TELEGRAM_CHAT_ID={{ (telegram | default({})).chat_id | default('') }}
+      HOME_DOMAIN={{ home_domain }}
+      NVR_ADDRESS={{ nvr.address }}
   no_log: true
   register: gatus_env
 
@@ -48,6 +50,7 @@
     dest: "{{ stacks_dir }}/homepage/.env"
     mode: "0600"
     content: |
+      HOME_DOMAIN={{ home_domain }}
       HOMEPAGE_VAR_PIHOLE_KEY={{ (pihole | default({})).password | default('') }}
   no_log: true
 
@@ -97,9 +100,9 @@
     dest: "{{ stacks_dir }}/go2rtc/docker-compose.yml"
     mode: "0644"
 
-- name: Copy go2rtc config
-  ansible.builtin.copy:
-    src: "{{ playbook_dir }}/../stacks/pi/go2rtc/config/go2rtc.yaml"
+- name: Write the go2rtc config
+  ansible.builtin.template:
+    src: go2rtc.yaml.j2
     dest: "{{ stacks_dir }}/go2rtc/config/go2rtc.yaml"
     mode: "0644"
   register: go2rtc_config
@@ -163,7 +166,7 @@
   ansible.builtin.uri:
     url: http://127.0.0.1:3002/
     headers:
-      Host: home.keshav11.dev
+      Host: "home.{{ home_domain }}"
     status_code: [200]
   register: homepage_ready
   retries: 30

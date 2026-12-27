@@ -32,7 +32,10 @@
 
 - name: Copy static landing pages
   ansible.builtin.copy:
-    src: "{{ item.landing_src }}"
+    content: >-
+      {{ lookup('file', item.landing_src, rstrip=false)
+         | replace('__HOME_DOMAIN__', home_domain)
+         | replace('__CAMERAS__', nvr.cameras | to_json) }}
     dest: "{{ stacks_dir }}/caddy/conf/sites/{{ item.name }}/index.html"
     mode: "0644"
   loop: "{{ caddy_sites | selectattr('landing_src', 'defined') | list }}"

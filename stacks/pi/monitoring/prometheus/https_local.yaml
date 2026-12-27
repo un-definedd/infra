@@ -1,8 +1,0 @@
-# <url>;<name shown in Grafana>
-- targets:
-    - https://pihole.keshav11.dev/admin/;Pi-hole
-    - https://grafana.keshav11.dev/api/health;Grafana
-    - https://status.keshav11.dev/health;Gatus
-    - https://home.keshav11.dev/;Homepage
-    - https://pdf.keshav11.dev/;Stirling PDF
-    - https://cams.keshav11.dev/healthz;Cameras (go2rtc)

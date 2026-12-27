@@ -543,7 +543,7 @@
         <span class="cv-field-label" id="cv-open-label">Open</span>
         <div class="cv-field-row" role="group" aria-labelledby="cv-open-label">
           <a class="cv-btn cv-btn-outline" href="/index.html" title="go2rtc stream list">go2rtc <span aria-hidden="true">&#x2197;</span></a>
-          <a class="cv-btn cv-btn-outline" href="https://nvr.keshav11.dev" target="_blank" rel="noopener" title="NVR UI">NVR <span aria-hidden="true">&#x2197;</span></a>
+          <a class="cv-btn cv-btn-outline" href="https://nvr.__HOME_DOMAIN__" target="_blank" rel="noopener" title="NVR UI">NVR <span aria-hidden="true">&#x2197;</span></a>
         </div>
       </div>
     </div>
@@ -573,18 +573,8 @@
 
   <script type="module" src="/video-stream.js"></script>
   <script type="module">
-    const CAMERAS = [
-      { id: 'camera_1',        ch: 1,  name: 'Camera 1' },
-      { id: 'camera_2',            ch: 2,  name: 'Camera 2' },
-      { id: 'camera_3',            ch: 3,  name: 'Camera 3' },
-      { id: 'camera_4',        ch: 4,  name: 'Camera 4' },
-      { id: 'camera_5', ch: 5,  name: 'Camera 5' },
-      { id: 'camera_6',        ch: 6,  name: 'Camera 6' },
-      { id: 'camera_7',     ch: 7,  name: 'Camera 7' },
-      { id: 'camera_8',         ch: 8,  name: 'Camera 8' },
-      { id: 'camera_9',            ch: 9,  name: 'Camera 9' },
-      { id: 'camera_10',            ch: 10, name: 'Camera 10' },
-    ];
+    // Filled in by ansible/roles/caddy from nvr.cameras in secrets.yml.
+    const CAMERAS = __CAMERAS__.map((cam, i) => ({ ...cam, ch: i + 1 }));
 
     const STREAM_MODE = 'mse,mp4,hls,mjpeg';
 

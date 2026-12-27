@@ -7,7 +7,7 @@ ssh_password_authentication: false
 caddy_sites:
   - { name: pihole, upstream: "127.0.0.1:8019", home: /admin/ }
   - { name: grafana, upstream: "127.0.0.1:3000" }
-  - { name: net, redirect_to: "https://grafana.keshav11.dev" }
+  - { name: net, redirect_to: "https://grafana.{{ home_domain }}" }
   - { name: status, upstream: "127.0.0.1:3001" }
   - { name: home, upstream: "127.0.0.1:3002" }
   - { name: pdf, upstream: "127.0.0.1:3003" }
@@ -19,7 +19,7 @@ caddy_sites:
     health_upstream_path: /api
     landing_src: "{{ playbook_dir }}/../stacks/pi/go2rtc/www/index.html"
   # The NVR's own web page, so it gets a name and a valid certificate.
-  - { name: nvr, upstream: "192.0.2.10:80" }
+  - { name: nvr, upstream: "{{ nvr.address }}:80" }
 
 # Open-to-anyone rules that existed before this playbook.
 firewall_legacy_rules:

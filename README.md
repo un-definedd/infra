@@ -17,8 +17,11 @@ Home services and portable coding environments, organized by machine.
 
 | Machine | Runs | Managed by |
 |---|---|---|
-| `pi` (`192.168.1.200`) | Pi-hole, Unbound, Prometheus, Grafana (`grafana.keshav11.dev`), Alertmanager (Telegram), Gatus (`status.keshav11.dev`), Homepage (`home.keshav11.dev`), Stirling PDF (`pdf.keshav11.dev`), go2rtc live cameras (`cams.keshav11.dev`), the NVR's page (`nvr.keshav11.dev`), Tailscale, Caddy | [`ansible/`](ansible/README.md) |
+| `pi` (`192.168.1.200`) | Pi-hole, Unbound, Prometheus, Grafana (`grafana`), Alertmanager (Telegram), Gatus (`status`), Homepage (`home`), Stirling PDF (`pdf`), go2rtc live cameras (`cams`), the NVR's page (`nvr`), Tailscale, Caddy | [`ansible/`](ansible/README.md) |
 | `server` (`192.168.1.100`) | Media, photos, documents, and heavier stacks in `stacks/server/` | `scripts/stackctl.sh server update` (until moved to Ansible) |
+
+Names such as `grafana` are web addresses below `home_domain`, which is set once in
+[`home_hosts.yml`](ansible/inventories/home/group_vars/home_hosts.yml).
 
 For coding machines, see [Agent hosts](ansible/agents.md). Each one uses a local SSH alias and a selection of providers.
 
@@ -27,6 +30,6 @@ router's firmware hides that field, and an ISP update may reset it to
 `192.168.1.1`. If Pi-hole then shows almost all queries coming from
 `192.168.1.1`, that is why.
 
-This repository is public. The Pi's secrets live in `ansible/secrets.yml`,
+Treat everything here as public. The Pi's secrets and camera details live in `ansible/secrets.yml`,
 encrypted with Ansible Vault (key stored in Bitwarden): see
 [ansible/README.md](ansible/README.md#secrets).

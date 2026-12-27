@@ -4,6 +4,9 @@ lan_cidr: 192.168.1.0/24
 lan_cidr6:
   - fe80::/10
   - fd00::/8
+# Every web page at home is <name>.<home_domain>. Declared only here.
+home_domain: keshav11.dev
+
 # Docker's default address pools, so containers may query the host's DNS.
 docker_cidr: 172.16.0.0/12
 

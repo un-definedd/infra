@@ -1,5 +1,5 @@
 # Lightweight config-as-code status page and uptime monitor (Gatus).
-# Reached externally via Caddy at https://status.keshav11.dev.
+# Reached externally via Caddy at https://status.<home_domain>.
 services:
   gatus:
     image: ghcr.io/twin/gatus:v5.38.0
