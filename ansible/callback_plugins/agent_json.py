@@ -32,7 +32,11 @@ class CallbackModule(CallbackBase):
         host = result._host.get_name()
         res = result._result if isinstance(result._result, dict) else {}
         kept = {}
-        for key in ("stdout", "report", "changed", "failed", "unreachable"):
+        # Task labels can be translated or redacted by Ansible. Never retain
+        # stdout from unrelated commands in a monitoring report.
+        if "agent_tools_result" in (result.task.register or {}) and "stdout" in res:
+            kept["tool_probe"] = res["stdout"]
+        for key in ("report", "changed", "failed", "unreachable"):
             if key in res:
                 kept[key] = res[key]
         self.results[-1]["tasks"][-1]["hosts"][host] = kept

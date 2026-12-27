@@ -1,0 +1,26 @@
+# Run with promtool test rules from a container with the deployed rule file.
+rule_files:
+  - /etc/prometheus/alert.rules
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'agent_audit_expected{host="fixture"}'
+        values: '1+0x40'
+      - series: agent_collector_failed
+        values: '1+0x40'
+      - series: 'alertmanager_notifications_failed_total{integration="telegram"}'
+        values: '0 1+0x39'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="AgentCollectorFailed",alertstate="firing"})
+        eval_time: 6m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: count(ALERTS{alertname="AgentReportMissing",alertstate="firing",host="fixture"})
+        eval_time: 16m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: count(ALERTS{alertname="AgentAuditStale",alertstate="firing"})
+        eval_time: 31m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: count(ALERTS{alertname="TelegramDeliveryFailed",alertstate="firing"})
+        eval_time: 2m
+        exp_samples: [{labels: '{}', value: 1}]

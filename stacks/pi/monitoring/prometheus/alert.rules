@@ -165,9 +165,40 @@ groups:
       description: "Preview with: cd ~/home-server/ansible && ./run agents audit --limit {{ $labels.host }} --diff"
 
   - alert: AgentAuditStale
-    expr: (time() - agent_audit_timestamp_seconds) > 36 * 3600
+    expr: (time() - agent_audit_timestamp_seconds) > 36 * 3600 or absent(agent_audit_timestamp_seconds)
     for: 30m
     labels: {severity: info}
     annotations:
-      summary: "No agent drift audit has reported in 36 hours"
+      summary: "Agent audit timestamp is missing or older than 36 hours"
       description: "Check the Pi timer: systemctl status agent-drift-audit.service"
+
+  - alert: AgentCollectorFailed
+    expr: agent_collector_failed > 0 or absent(agent_collector_failed)
+    for: 5m
+    labels: {severity: warning}
+    annotations:
+      summary: "Pi audit collector failed or its status disappeared"
+      description: "Check agent-drift-audit.service and the node exporter textfile directory."
+
+  - alert: AgentReportMissing
+    expr: (agent_audit_expected unless on(host) agent_audit_reachable) or absent(agent_audit_expected)
+    for: 15m
+    labels: {severity: warning}
+    annotations:
+      summary: "Expected audit report missing for {{ $labels.host }}"
+      description: "Check the enrolled hosts and the most recent Pi collector run."
+
+  - alert: TelegramDeliveryFailed
+    expr: sum(increase(alertmanager_notifications_failed_total{integration="telegram"}[30m])) > 0
+    labels: {severity: warning}
+    annotations:
+      summary: "Alertmanager failed to deliver a Telegram notification"
+      description: "Inspect Alertmanager logs and bot access. This warning may be visible only in Prometheus while delivery is down."
+
+  - alert: AlertmanagerUnavailable
+    expr: up{job="alertmanager"} == 0 or absent(up{job="alertmanager"}) or prometheus_notifications_alertmanagers_discovered == 0
+    for: 5m
+    labels: {severity: critical}
+    annotations:
+      summary: "Prometheus cannot reach Alertmanager"
+      description: "Check the Alertmanager container and service discovery."

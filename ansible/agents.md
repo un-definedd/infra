@@ -14,7 +14,7 @@ plugin tasks require the corresponding CLI on the target.
 ./run agents audit --list-hosts
 ./run agents audit
 ./run agents report
-./run agents report --push
+ssh pi sudo -n systemctl start agent-drift-audit.service
 ./run agents apply --limit builder --check --diff
 ./run agents apply --limit builder
 ./run agents audit --limit builder
@@ -244,36 +244,65 @@ for rollback. No automatic pruning runs.
 
 ## Drift monitoring
 
-The Raspberry Pi runs a 24/7 daily drift auditor (`agent-drift-audit.timer`,
-deployed by the `monitoring` role) so your laptop does not need to stay online:
+The Pi runs a daily collection with a dedicated non-login user. Each approved
+host answers one fixed SSH command, `report`. Its local, administrator-installed
+[probe](audit/report) reads selected data from both Codeberg main branches,
+runs Ansible locally in check mode, verifies external skills against the lock,
+and returns numeric metrics. No downloaded playbook or inventory plugin runs.
+The probe uses the development user's existing Git access and checks their
+local files. A compromised host can misreport its own state.
 
-1. `/usr/local/sbin/agent-drift-audit` refreshes read-only `main` mirrors of
-   `home-server` and `.dotfiles` under `/var/lib/agent-audit/repos/` over SSH.
-2. It runs `./run agents report --dotfiles ... --lock-only` using a pinned
-   `ansible-core` virtualenv (`/opt/agent-audit/venv`). In `--lock-only` mode
-   (permitted only in check mode), external skills are checked strictly against
-   [skills.lock.json](inventories/agents/skills.lock.json) without needing the
-   laptop's `~/.agents/skills/` copies.
-3. Sanitized `agent_audit_*` Prometheus metrics are validated and written
-   atomically to `/var/lib/node_exporter/textfile/agent_drift.prom` via
-   `/usr/local/sbin/write-agent-metrics`.
+The Pi key is bound to its tailnet source address and a forced command with
+forwarding and PTY disabled. The collector rejects unexpected labels, partial
+responses and duplicate counters. Only the systemd publishing steps run as
+root. The collector has no sudo, Docker group or repository credentials.
+Manual reports print to stdout. To refresh the fleet use the service instead
+of the former `--push`, which could overwrite all hosts with a partial report.
 
-Each monitored host needs an SSH alias on the Pi (for example `t3os` over
-Tailscale) with a dedicated key restricted via `authorized_keys` options
-(`no-agent-forwarding,no-port-forwarding,no-pty,no-X11-forwarding,no-user-rc`).
+### Enroll a host
 
-You can still run ad-hoc reports from any controller:
+Use a verified admin SSH alias on the controller. Both machines need Tailscale.
+The agent needs noninteractive read access to both Codeberg repositories,
+Python with venv support and sudo for installation. Use a direct entry under
+`agent_hosts.hosts` with explicit agent options. The probe rejects connection
+overrides and templated inventory values. Copy the desired bootstrap group
+defaults into the permanent entry before removing a bootstrap alias.
+
+1. Set `agent_audit_targets` in the Pi host variables to the complete alias list.
+2. Prepare the identity and enroll each machine. Review the local checkout
+   before installing code. Reinstall the probe when changing playbooks,
+   Python modules, callbacks or the metrics parser.
 
 ```sh
-./run agents report                  # run audit and print Prometheus metrics
-./run agents report --lock-only      # audit external skills against skills.lock.json only
-./run agents report --push           # audit and push metrics to the Pi (default alias: pi)
+./run site.yml --tags audit_identity --limit pi
+./audit/install-probe t3os
+./audit/enroll pi t3os
+./run site.yml --tags monitoring --limit pi
+ssh pi sudo -n systemctl start agent-drift-audit.service
+ssh pi 'cat /var/lib/node_exporter/textfile/agent*.prom'
 ```
 
-Alertmanager routes `AgentHostUnreachable` and `AgentAuditFailed` (`warning`)
-normally, while `AgentHostDrift` and `AgentAuditStale` (`info`, >36h) arrive
-silently (`disable_notifications: true`). Grafana includes an **Agent hosts**
-dashboard.
+Enrollment tests the report and verifies rejection of an arbitrary command.
+When rotating keys, revoke the old line in authorized_keys after verifying
+the replacement. Remove retired aliases from both the expected list and the
+remote authorized keys. Re-enroll after a change of tailnet address.
+
+### Alert paths
+
+The [rules](../stacks/pi/monitoring/prometheus/alert.rules) check missing
+reports, collector failures, stale data, Telegram errors and Alertmanager
+availability. A Telegram outage can prevent its own notification. Check
+Prometheus directly in that case. A daily sample does not detect an SSH
+outage immediately. Drift and stale reports use the silent receiver.
+
+On a separate VPS with the existing root-owned `vps-notify` helper and its
+own bot, run `./audit/install-watch pi t3os`. The independent timer checks
+Grafana database health over Tailscale every two minutes. Three misses trigger
+one notification and the next success triggers recovery. This covers loss of
+the Pi, home network or Grafana. It cannot detect a simultaneous VPS outage
+or prove that every other Pi service works. No new public listener is needed.
+
+Run `./tests/monitoring` to exercise the collector and watchdog offline.
 
 ## Verification
 

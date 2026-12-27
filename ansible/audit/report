@@ -1,0 +1,59 @@
+#!/opt/agent-audit/venv/bin/python -I
+"""Fixed SSH endpoint. Only the locally installed playbook is executable."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import yaml
+
+APP = Path('/opt/agent-audit/app')
+if os.environ.get('SSH_ORIGINAL_COMMAND') != 'report':
+    raise SystemExit(64)
+host = (APP / 'host').read_text().strip()
+if not re.fullmatch('[A-Za-z0-9_.-]+', host):
+    raise SystemExit(64)
+os.chdir(APP)
+os.environ.update(GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no',
+                  GIT_TERMINAL_PROMPT='0', ANSIBLE_STDOUT_CALLBACK='agent_json',
+                  ANSIBLE_CONFIG=str(APP / 'ansible.cfg'), PYTHONWARNINGS='ignore::UserWarning')
+allowed = {'agent_personal_tools', 'agent_host_commands', 'agent_extra_commands',
+           'agent_mise_packages', 'agent_install_claude_plugins', 'agent_manage_t3code',
+           'agent_providers'}
+
+
+def fetch(repo, dest, paths):
+    subprocess.run(['git', 'clone', '-q', '--depth=1', '--no-checkout', '--branch=main',
+                    'ssh://git@codeberg.org/un-defined/' + repo + '.git', dest], check=True)
+    subprocess.run(['git', '-C', dest, 'restore', '--source=HEAD', '--', *paths], check=True)
+    if any(p.is_symlink() for path in paths for p in [dest / path, *(dest / path).rglob('*')]):
+        raise ValueError('Symlink in audit inputs')
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    inventory = 'ansible/inventories/agents/'
+    fetch('home-server', root / 'infra', [inventory+'hosts.yml', inventory+'skills.lock.json'])
+    fetch('.dotfiles', root / 'dot', ['home/.chezmoidata', 'home/.chezmoitemplates/personal/agents.yaml',
+                                    'home/dot_agents/skills', 'home/dot_claude/skills'])
+    inv = root / 'infra' / inventory
+    hosts = yaml.safe_load((inv / 'hosts.yml').read_text())['agent_hosts']['hosts']
+    config = hosts[host] or {}
+    if set(config) - allowed or any(x in json.dumps(config) for x in ('{{', '{%', '{#')):
+        raise ValueError('Unsupported host variables in audit inventory')
+    config.update(ansible_connection='local', ansible_python_interpreter='/usr/bin/python3',
+                  agent_skill_verify_sources=False, agent_dotfiles=str(root/'dot/home'),
+                  agent_skill_lock=str(inv/'skills.lock.json'))
+    local = root / 'local.yml'
+    local.write_text(json.dumps({'agent_hosts': {'hosts': {host: config}}}))
+    run = subprocess.run(['/opt/agent-audit/venv/bin/ansible-playbook', '-i', local,
+                          'agents.yml', '--check'], capture_output=True, text=True)
+    if run.returncode:
+        raise SystemExit('Local check failed')
+    data = json.loads(run.stdout)
+    if list(data['stats']) != [host]:
+        raise ValueError('Unexpected audit scope')
+    report = root / 'results.json'
+    report.write_text(run.stdout)
+    subprocess.run(['/usr/bin/python3', '-I', 'scripts/agent-metrics.py', '--from-json', report], check=True)
