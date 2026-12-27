@@ -466,7 +466,7 @@
     </div>
 
     <div class="cv-controls">
-      <div class="cv-pill-group" id="cv-layouts" role="group" aria-label="Saved layouts" style="flex-wrap: wrap;"></div>
+      <div class="cv-pill-group" id="cv-layouts" role="group" aria-label="Layouts" style="flex-wrap: wrap;"></div>
 
       <div class="cv-pill-group cv-cols-group" id="cv-cols" role="group" aria-label="Grid columns">
         <button class="cv-btn" data-cols="auto">Auto</button>
@@ -487,8 +487,8 @@
           <div class="cv-panel-head">
             <span>Cameras</span>
             <span>
-              <button type="button" class="cv-btn" id="cv-pick-all">All</button>
-              <button type="button" class="cv-btn" id="cv-pick-none">None</button>
+              <button type="button" class="cv-btn" id="cv-pick-all">Select all</button>
+              <button type="button" class="cv-btn" id="cv-pick-none">Clear</button>
             </span>
           </div>
           <div id="cv-picks"></div>
@@ -571,6 +571,17 @@
       .filter(l => l && l.id && l.name)
       .map(l => ({ id: l.id, name: l.name, cols: l.cols || 'auto', tiles: cleanTiles(l.tiles) }));
 
+    // Built-in layout: every camera in channel order. Never stored, so it cannot
+    // be overwritten or deleted, and it picks up cameras added to CAMERAS.
+    function allCameras() {
+      return {
+        id: null,
+        name: 'All cameras',
+        cols: prefs.cols,
+        tiles: CAMERAS.map(c => ({ id: c.id, quality: prefs.quality === 'hd' ? 'hd' : 'sub', large: false })),
+      };
+    }
+
     // What is on screen now, including changes not saved to a layout.
     const savedView = readJSON('cv.view');
     const state = {
@@ -578,7 +589,7 @@
       cols: savedView?.cols || prefs.cols,
       tiles: savedView
         ? cleanTiles(savedView.tiles)
-        : CAMERAS.map(c => ({ id: c.id, quality: prefs.quality, large: false })),
+        : allCameras().tiles,
       modalCamIndex: -1,
       modalQuality: 'hd',
     };
@@ -611,6 +622,13 @@
 
     function isModified(layout) {
       return layout.cols !== state.cols || JSON.stringify(layout.tiles) !== JSON.stringify(state.tiles);
+    }
+
+    function showLayout(layout) {
+      state.layoutId = layout.id;
+      state.cols = layout.cols;
+      state.tiles = structuredClone(layout.tiles);
+      update();
     }
 
     function enableZoom(player) {
@@ -703,17 +721,15 @@
     }
 
     function renderControls() {
-      layoutsEl.style.display = layouts.length ? '' : 'none';
-      layoutsEl.replaceChildren(...layouts.map(l => {
+      layoutsEl.replaceChildren(...[allCameras(), ...layouts].map(l => {
         const active = l.id === state.layoutId;
         const modified = active && isModified(l);
-        const btn = pill(l.name + (modified ? ' *' : ''), active, () => {
-          state.layoutId = l.id;
-          state.cols = l.cols;
-          state.tiles = structuredClone(l.tiles);
-          update();
-        });
-        if (modified) btn.title = 'Unsaved changes. Click to go back to the saved layout.';
+        const btn = pill(l.name + (modified ? ' *' : ''), active, () => showLayout(l));
+        if (modified) {
+          btn.title = l.id
+            ? 'Unsaved changes. Click to go back to the saved layout.'
+            : 'Unsaved changes. Click to show every camera again.';
+        }
         return btn;
       }));
 
@@ -845,7 +861,7 @@
       if (!state.tiles.length) {
         const empty = document.createElement('p');
         empty.className = 'cv-empty';
-        empty.textContent = 'No cameras selected. Choose some under Customize.';
+        empty.textContent = 'No cameras selected. Click All cameras, or choose some under Customize.';
         gridEl.appendChild(empty);
       }
     }
@@ -1028,9 +1044,8 @@
       if (!layout || !confirm(`Delete the layout "${layout.name}"?`)) return;
       layouts = layouts.filter(l => l !== layout);
       localStorage.setItem('cv.layouts', JSON.stringify(layouts));
-      state.layoutId = null;
       setPanelOpen(false);
-      update();
+      showLayout(allCameras());
     });
 
     modalQualityEl.addEventListener('click', (ev) => {
