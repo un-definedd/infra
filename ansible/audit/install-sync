@@ -13,7 +13,7 @@ mapfile -t login < <("${remote[@]}" 'id -un; printf "%s\n" "$HOME" "$PATH"')
 [[ ${login[1]} =~ ^/[a-zA-Z0-9/_.-]+$ && ${login[2]} =~ ^[a-zA-Z0-9/:_.+-]+$ ]]
 "${remote[@]}" 'sudo -n tee /etc/systemd/system/agent-sync.service >/dev/null' <<UNIT
 [Unit]
-Description=Converge the coding environment on Codeberg main
+Description=Converge the coding environment on GitHub main
 After=network-online.target
 Wants=network-online.target
 

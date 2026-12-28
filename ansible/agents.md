@@ -273,12 +273,8 @@ previous version until you push a new commit or remove
 - The service runs as the login user without sudo and can write only to that
   home directory. Tools and the status line are still code that later runs as
   that user. Anyone who can push to dotfiles `main` controls the host, so
-  protect the Codeberg account and its keys accordingly.
-- `gt` finds no keyring on a server, so sign in with
-  `gt auth login --host codeberg.org --with-token --credential-store file`. The
-  token goes into a file that only the login user can read, like those of `gh`,
-  Claude and Codex. A keyring would not add protection: without a desktop login,
-  its password would have to sit on the same disk to unlock it.
+  protect the GitHub account and its keys accordingly.
+- The probe reads public repositories over HTTPS. It needs no GitHub token or SSH key.
 - mise updates itself every day at 04:00 India time through `mise-update.timer`,
   which `install-sync` also sets up. It verifies the signature of each release.
   Check with `journalctl -u mise-update`.
@@ -293,7 +289,7 @@ repositories. The Arch desktop and work machines keep using chezmoi.
 
 The Pi runs an hourly collection with a dedicated non-login user. Each approved
 host answers one fixed SSH command, `report`. Its local, administrator-installed
-[probe](audit/report) reads selected data from both Codeberg main branches,
+[probe](audit/report) reads selected data from both GitHub main branches,
 runs Ansible locally in check mode, checks declared skills and provider links,
 and returns numeric metrics. No downloaded playbook or inventory plugin runs.
 The probe uses the development user's existing Git access and checks their
@@ -309,7 +305,7 @@ of the former `--push`, which could overwrite all hosts with a partial report.
 ### Enroll a host
 
 Use a verified admin SSH alias on the controller. Both machines need Tailscale.
-The agent needs noninteractive read access to both Codeberg repositories,
+The agent needs noninteractive read access to both GitHub repositories,
 Python with venv support and sudo for installation. Use a direct entry under
 `agent_hosts.hosts` with explicit agent options. The probe rejects connection
 overrides and templated inventory values. Copy the desired bootstrap group

@@ -21,15 +21,14 @@ def setup():
     if not re.fullmatch('[A-Za-z0-9_.-]+', host):
         raise SystemExit(64)
     os.chdir(APP)
-    os.environ.update(GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no',
-                      GIT_TERMINAL_PROMPT='0', ANSIBLE_NO_TARGET_SYSLOG='True', ANSIBLE_STDOUT_CALLBACK='agent_json',
+    os.environ.update(GIT_TERMINAL_PROMPT='0', ANSIBLE_NO_TARGET_SYSLOG='True', ANSIBLE_STDOUT_CALLBACK='agent_json',
                       ANSIBLE_CONFIG=str(APP / 'ansible.cfg'), PYTHONWARNINGS='ignore::UserWarning')
     return host
 
 
 def clone(repo, dest, paths):
     subprocess.run(['git', 'clone', '-q', '--depth=1', '--no-checkout', '--branch=main',
-                    'ssh://git@codeberg.org/un-defined/' + repo + '.git', dest], check=True, timeout=120)
+                    'https://github.com/Keshav13142/' + repo + '.git', dest], check=True, timeout=120)
     subprocess.run(['git', '-C', dest, 'restore', '--source=HEAD', '--', *paths], check=True)
     if any(p.is_symlink() for path in paths for p in [dest / path, *(dest / path).rglob('*')]):
         raise ValueError('Symlink in audit inputs')

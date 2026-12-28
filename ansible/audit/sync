@@ -1,5 +1,5 @@
 #!/opt/agent-audit/venv/bin/python -I
-"""Converge this host on Codeberg main, or return to the last inputs that worked."""
+"""Converge this host on GitHub main, or return to the last inputs that worked."""
 import json
 import os
 from pathlib import Path

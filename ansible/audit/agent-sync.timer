@@ -1,5 +1,5 @@
 [Unit]
-Description=Converge the coding environment on Codeberg main every hour
+Description=Converge the coding environment on GitHub main every hour
 
 [Timer]
 OnCalendar=*:10

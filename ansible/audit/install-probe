@@ -7,8 +7,8 @@ host=${1:?supply an enrolled agent alias}
 remote=(ssh -oBatchMode=yes -oStrictHostKeyChecking=yes -oForwardAgent=no "$host")
 # The same strict connection that the probe and the synchronization use later.
 for repo in infra .dotfiles; do
-  "${remote[@]}" "GIT_SSH_COMMAND='ssh -oBatchMode=yes -oStrictHostKeyChecking=yes -oForwardAgent=no' timeout 60 git ls-remote --exit-code ssh://git@codeberg.org/un-defined/$repo.git main >/dev/null" || {
-    echo "$host cannot read $repo on Codeberg. Add its SSH key to Codeberg and the verified codeberg.org host key to its ~/.ssh/known_hosts" >&2
+  "${remote[@]}" "GIT_TERMINAL_PROMPT=0 timeout 60 git ls-remote --exit-code https://github.com/Keshav13142/$repo.git main >/dev/null" || {
+    echo "$host cannot read $repo on GitHub. Check HTTPS access to github.com." >&2
     exit 1
   }
 done

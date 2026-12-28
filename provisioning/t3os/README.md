@@ -65,8 +65,7 @@ from the controller:
 cd ../../ansible && ./run agents bootstrap --limit <alias>
 ```
 
-For hourly updates, add the machine's own SSH key to Codeberg with read access to
-both repositories, put the verified codeberg.org host key in its `known_hosts`,
+For hourly updates, verify HTTPS access to the public GitHub repositories,
 [enroll it](../../ansible/agents.md#enroll-a-host), and run `./audit/install-probe <alias>`
 and then `./audit/install-sync <alias>`.
 
