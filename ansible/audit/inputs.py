@@ -41,7 +41,7 @@ def clone(repo, dest, paths):
 def fetch(host, root):
     """Write the approved inputs below root and return an identifier for them."""
     hosts_file = 'ansible/inventories/agents/hosts.yml'
-    clone('home-server', root / 'infra', [hosts_file])
+    clone('infra', root / 'infra', [hosts_file])
     commit = clone('.dotfiles', root / 'dot', [
         'home/.chezmoidata', 'home/.chezmoitemplates/personal/agents.yaml',
         'home/dot_agents/skills', 'home/dot_claude/skills'])

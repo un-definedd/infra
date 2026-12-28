@@ -1,4 +1,4 @@
-# home-server
+# infra
 
 Home services and portable coding environments, organized by machine.
 

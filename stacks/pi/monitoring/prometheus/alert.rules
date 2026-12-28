@@ -154,7 +154,7 @@ groups:
     labels: {severity: warning}
     annotations:
       summary: "Agent drift audit failed for {{ $labels.host }}"
-      description: "Inspect with: cd ~/home-server/ansible && ./run agents audit --limit {{ $labels.host }}"
+      description: "Inspect with: cd ~/infra/ansible && ./run agents audit --limit {{ $labels.host }}"
 
   # A synchronized host clears new drift within an hour. A held update has its own alert.
   - alert: AgentHostDrift
@@ -163,7 +163,7 @@ groups:
     labels: {severity: info}
     annotations:
       summary: "Agent host {{ $labels.host }} has configuration or tool drift"
-      description: "Preview with: cd ~/home-server/ansible && ./run agents audit --limit {{ $labels.host }} --diff"
+      description: "Preview with: cd ~/infra/ansible && ./run agents audit --limit {{ $labels.host }} --diff"
 
   - alert: AgentAuditStale
     expr: (time() - agent_audit_timestamp_seconds) > 3 * 3600 or absent(agent_audit_timestamp_seconds)

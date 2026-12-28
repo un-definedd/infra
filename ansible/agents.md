@@ -231,7 +231,7 @@ created paths. Changes are atomic per file. Avoid simultaneous config edits.
 Edit `.chezmoidata/skills.yaml` (or tracked local skills under
 `home/dot_agents/skills/`) in `.dotfiles`, commit and push, then run
 `./run agents apply --tags skills` from any machine with `.dotfiles` and
-`home-server` cloned—no local `~/.agents/skills/` copy or lockfile is needed.
+`infra` cloned—no local `~/.agents/skills/` copy or lockfile is needed.
 
 - External skills are installed into `~/.agents/skills/<name>` via
   `bun x skills@latest add <repo> --global --yes --copy --agent pi --skill ...`
@@ -242,7 +242,7 @@ Edit `.chezmoidata/skills.yaml` (or tracked local skills under
   edits propagate cleanly while preserving any local overrides.
 - Removing a declaration stops future management and leaves existing files on
   disk. Any fresh machine with `uv`, SSH access, and clones of `.dotfiles` and
-  `home-server` can run `bootstrap`, `audit`, and `apply` without your Arch
+  `infra` can run `bootstrap`, `audit`, and `apply` without your Arch
   laptop.
 
 ## Automatic synchronization
