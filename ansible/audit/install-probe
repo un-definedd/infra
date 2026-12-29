@@ -13,7 +13,7 @@ for repo in infra .dotfiles; do
   }
 done
 "${remote[@]}" 'set -e; sudo -n install -d -m755 /opt/agent-audit/app; sudo -n python3 -m venv /opt/agent-audit/venv; sudo -n /opt/agent-audit/venv/bin/pip install -q --upgrade "ansible-core~=2.22.0"'
-tar --exclude='__pycache__' -cf - audit/report audit/sync audit/inputs.py agents.yml ansible.cfg callback_plugins scripts/agent-metrics.py library module_utils roles/agent_* roles/t3code |
+tar --mode='u=rwX,go=rX' --exclude='__pycache__' -cf - audit/report audit/sync audit/inputs.py agents.yml ansible.cfg callback_plugins scripts/agent-metrics.py library module_utils roles/agent_* roles/t3code |
   "${remote[@]}" 'sudo -n tar --no-same-owner -C /opt/agent-audit/app -xf -'
 printf '%s\n' "$host" | "${remote[@]}" 'sudo -n tee /opt/agent-audit/app/host >/dev/null'
 "${remote[@]}" 'SSH_ORIGINAL_COMMAND=report timeout 240 /opt/agent-audit/app/audit/report'

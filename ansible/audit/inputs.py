@@ -26,9 +26,13 @@ def setup():
     return host
 
 
-def clone(repo, dest, paths):
+def clone(repo, dest, paths, optional=()):
     subprocess.run(['git', 'clone', '-q', '--depth=1', '--no-checkout', '--branch=main',
                     'https://github.com/un-definedd/' + repo + '.git', dest], check=True, timeout=120)
+    if optional:
+        found = subprocess.run(['git', '-C', dest, 'ls-tree', '--name-only', 'HEAD', '--', *optional],
+                               check=True, capture_output=True, text=True)
+        paths = [*paths, *found.stdout.splitlines()]
     subprocess.run(['git', '-C', dest, 'restore', '--source=HEAD', '--', *paths], check=True)
     if any(p.is_symlink() for path in paths for p in [dest / path, *(dest / path).rglob('*')]):
         raise ValueError('Symlink in audit inputs')
@@ -42,8 +46,8 @@ def fetch(host, root):
     hosts_file = 'ansible/inventories/agents/hosts.yml'
     clone('infra', root / 'infra', [hosts_file])
     commit = clone('.dotfiles', root / 'dot', [
-        'home/.chezmoidata', 'home/.chezmoitemplates/personal/agents.yaml',
-        'home/dot_agents/skills', 'home/dot_claude/skills'])
+        'home/.chezmoidata', 'home/.chezmoitemplates/personal/agents.yaml'],
+        optional=['home/dot_agents/skills', 'home/dot_claude/skills'])
     config = yaml.safe_load((root / 'infra' / hosts_file).read_text())['agent_hosts']['hosts'][host] or {}
     if set(config) - ALLOWED or any(x in json.dumps(config) for x in ('{{', '{%', '{#')):
         raise ValueError('Unsupported host variables in audit inventory')
