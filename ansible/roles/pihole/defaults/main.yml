@@ -35,3 +35,7 @@ pihole_adlists:
   - { url: "https://hosts.anudeep.me/mirror/facebook.txt", enabled: false }
 pihole_regex_deny:
   - (\.|^)actcorp\.in$
+  - (^|\.)hexagon-cdn\.com$
+  - (^|\.)a-cdn\.anthropic\.com$
+  - (^|\.)a-api\.anthropic\.com$
+  - (^|\.)s-cdn\.anthropic\.com$
