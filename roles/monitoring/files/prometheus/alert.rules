@@ -68,12 +68,33 @@ groups:
 
   # Includes the nightly updates and the Pi-hole backup.
   - alert: UnitFailed
-    expr: node_systemd_unit_state{state="failed"} == 1
+    expr: node_systemd_unit_state{job="node", state="failed"} == 1
     for: 2m
     labels: {severity: warning}
     annotations:
       summary: "{{ $labels.instance }}: {{ $labels.name }} failed"
       description: "Check: journalctl -u {{ $labels.name }} -n 50"
+
+  # Which services: watched_user_services in the inventory.
+  # A disabled service vanishes from the metrics, so look back. Only an hour, so
+  # that taking one off the list does not alert for long.
+  - alert: UserServiceDown
+    expr: |
+      last_over_time(node_systemd_unit_state{job="user_services", state="active"}[1h])
+        unless node_systemd_unit_state{job="user_services", state="active"} == 1
+        and on(instance) up{job="user_services"} == 1
+    for: 3m
+    labels: {severity: warning}
+    annotations:
+      summary: "{{ $labels.instance }}: {{ $labels.name }} is not running"
+      description: "Check: systemctl --user status {{ $labels.name }}"
+
+  - alert: Restarted
+    expr: time() - node_boot_time_seconds < 600
+    labels: {severity: info}
+    annotations:
+      summary: "{{ $labels.instance }} restarted"
+      description: "It started less than 10 minutes ago."
 
   # Looks back a week, because a disabled timer vanishes from the metrics. Waiting
   # a day keeps new machines quiet until their first night.

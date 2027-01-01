@@ -17,6 +17,7 @@ cat >"$tmp/render.yml" <<'YAML'
     nvr: { address: 192.0.2.10 }
     telegram: { bot_token: x, chat_id: 1 }
     healthchecks: { ping_url: "https://example.com/ping" }
+    t3code: { public_url: "https://example.com/" }
     monitoring_peers: { results: [{ item: vps, stdout: 192.0.2.20 }] }
   tasks:
     - ansible.builtin.template:

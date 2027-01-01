@@ -3,4 +3,8 @@
 {% for peer in monitoring_peers.results %}
 - targets: ["{{ peer.stdout }}:9100"]
   labels: {instance: {{ peer.item }}}
+{% if hostvars[peer.item].watched_user_services | default([]) %}
+- targets: ["{{ peer.stdout }}:9101"]
+  labels: {instance: {{ peer.item }}, job: user_services}
+{% endif %}
 {% endfor %}

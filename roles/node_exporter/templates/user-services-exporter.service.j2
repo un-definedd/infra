@@ -1,0 +1,14 @@
+[Unit]
+Description=Report the state of {{ ansible_user }}'s services
+After=tailscaled.service
+StartLimitIntervalSec=0
+
+[Service]
+User={{ ansible_user }}
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/user/{{ ansible_facts.getent_passwd[ansible_user][1] }}/bus
+ExecStart=/usr/bin/prometheus-node-exporter --web.listen-address={{ node_exporter_address.stdout }}:9101 --collector.disable-defaults --collector.systemd --collector.systemd.unit-include={{ watched_user_services | map('regex_escape') | join('|') | replace('\\', '\\\\') }}
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

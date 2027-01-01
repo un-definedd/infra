@@ -9,3 +9,6 @@
 {% for peer in monitoring_peers.results if peer.item == 'vps' %}
     - http://{{ peer.stdout }}:3773/;T3 Code
 {% endfor %}
+{% if t3code.public_url | default('') %}
+    - {{ t3code.public_url }};T3 Code (public address)
+{% endif %}

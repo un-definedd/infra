@@ -4,8 +4,8 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
-      - { series: 'node_systemd_unit_state{instance="vps",name="system-update.service",state="failed"}', values: "0x4 1x20" }
-      - { series: 'node_systemd_unit_state{instance="pi",name="caddy.service",state="failed"}', values: "0x30" }
+      - { series: 'node_systemd_unit_state{instance="vps",job="node",name="system-update.service",state="failed"}', values: "0x4 1x20" }
+      - { series: 'node_systemd_unit_state{instance="pi",job="node",name="caddy.service",state="failed"}', values: "0x30" }
       - { series: 'node_systemd_unit_state{instance="vps",name="fail2ban.service",state="active"}', values: "0x30" }
       - { series: 'up{instance="vps",job="node"}', values: "1x30" }
       - { series: 'up{instance="pi",job="node"}', values: "0x30" }
@@ -20,7 +20,7 @@ tests:
       - alertname: UnitFailed
         eval_time: 10m
         exp_alerts:
-          - exp_labels: { severity: warning, instance: vps, name: system-update.service, state: failed }
+          - exp_labels: { severity: warning, instance: vps, job: node, name: system-update.service, state: failed }
             exp_annotations:
               summary: "vps: system-update.service failed"
               description: "Check: journalctl -u system-update.service -n 50"
@@ -71,3 +71,31 @@ tests:
             exp_annotations:
               summary: "vps: system-update.timer has stopped running"
               description: "It missed at least two nights. Check: systemctl status system-update.timer"
+
+  # t3code stops, the relay is removed, and vps boots at minute 30.
+  - interval: 1m
+    input_series:
+      - { series: 'node_systemd_unit_state{instance="vps",job="user_services",name="t3code.service",state="active"}', values: "1x5 0x55" }
+      - { series: 'node_systemd_unit_state{instance="vps",job="user_services",name="relay.service",state="active"}', values: "1x5 stale" }
+      - { series: 'up{instance="vps",job="user_services"}', values: "1x60" }
+      - { series: 'node_boot_time_seconds{instance="vps",job="node"}', values: "-9999x29 1800x30" }
+    alert_rule_test:
+      - { alertname: UserServiceDown, eval_time: 5m, exp_alerts: [] }
+      - alertname: UserServiceDown
+        eval_time: 15m
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: vps, job: user_services, name: t3code.service, state: active }
+            exp_annotations:
+              summary: "vps: t3code.service is not running"
+              description: "Check: systemctl --user status t3code.service"
+          - exp_labels: { severity: warning, instance: vps, job: user_services, name: relay.service, state: active }
+            exp_annotations:
+              summary: "vps: relay.service is not running"
+              description: "Check: systemctl --user status relay.service"
+      - { alertname: Restarted, eval_time: 29m, exp_alerts: [] }
+      - alertname: Restarted
+        eval_time: 32m
+        exp_alerts:
+          - exp_labels: { severity: info, instance: vps, job: node }
+            exp_annotations: { summary: vps restarted, description: It started less than 10 minutes ago. }
+      - { alertname: Restarted, eval_time: 45m, exp_alerts: [] }
