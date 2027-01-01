@@ -1,0 +1,6 @@
+# unattended-upgrades also marks when a new kernel needs a reboot.
+- name: Install base packages
+  ansible.builtin.apt:
+    name: [ca-certificates, curl, bind9-dnsutils, unattended-upgrades, ufw, python3-apt]
+    update_cache: true
+    cache_valid_time: 3600

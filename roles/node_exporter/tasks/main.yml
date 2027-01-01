@@ -1,0 +1,49 @@
+- name: Install the exporter
+  ansible.builtin.apt:
+    name: [prometheus-node-exporter, prometheus-node-exporter-collectors]
+    install_recommends: false # they add disk and IPMI daemons
+    update_cache: true
+    cache_valid_time: 86400
+
+- name: Read this machine's Tailscale address
+  ansible.builtin.command: tailscale ip -4
+  register: node_exporter_address
+  changed_when: false
+  check_mode: false
+
+- name: Listen only on Tailscale, and report systemd units
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus-node-exporter
+    mode: "0644"
+    content: |
+      ARGS="--web.listen-address={{ node_exporter_address.stdout }}:9100 --collector.systemd"
+  register: node_exporter_arguments
+
+- name: Create the override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/prometheus-node-exporter.service.d
+    state: directory
+    mode: "0755"
+
+# The Tailscale address appears some time after boot.
+- name: Keep trying until Tailscale is up
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/prometheus-node-exporter.service.d/override.conf
+    mode: "0644"
+    content: |
+      [Unit]
+      After=tailscaled.service
+      StartLimitIntervalSec=0
+
+      [Service]
+      Restart=always
+      RestartSec=10
+  register: node_exporter_override
+
+- name: Start the exporter
+  ansible.builtin.systemd_service:
+    name: prometheus-node-exporter.service
+    enabled: true
+    state: "{{ 'restarted' if node_exporter_arguments is changed or node_exporter_override is changed else 'started' }}"
+    daemon_reload: true
+  when: not ansible_check_mode

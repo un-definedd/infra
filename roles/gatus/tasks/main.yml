@@ -1,0 +1,50 @@
+- name: Create Gatus directories
+  ansible.builtin.file:
+    path: "{{ stacks_dir }}/gatus/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: [config, data]
+
+- name: Copy Gatus compose file
+  ansible.builtin.copy:
+    src: "docker-compose.yml"
+    dest: "{{ stacks_dir }}/gatus/docker-compose.yml"
+    mode: "0644"
+
+- name: Copy Gatus config
+  ansible.builtin.copy:
+    src: "config/config.yaml"
+    dest: "{{ stacks_dir }}/gatus/config/config.yaml"
+    mode: "0644"
+  register: gatus_config
+
+- name: Write Gatus environment file
+  ansible.builtin.copy:
+    dest: "{{ stacks_dir }}/gatus/.env"
+    mode: "0600"
+    content: |
+      TELEGRAM_BOT_TOKEN={{ (telegram | default({})).bot_token | default('') }}
+      TELEGRAM_CHAT_ID={{ (telegram | default({})).chat_id | default('') }}
+      HOME_DOMAIN={{ home_domain }}
+      HOME_DNS_ADDRESS={{ home_dns_address }}
+      HOME_SERVER_ADDRESS={{ hostvars['server'].ansible_host }}
+      NVR_ADDRESS={{ nvr.address }}
+  no_log: true
+  register: gatus_env
+
+- name: Start Gatus
+  community.docker.docker_compose_v2:
+    project_src: "{{ stacks_dir }}/gatus"
+    remove_orphans: true
+    recreate: "{{ 'always' if gatus_config.changed or gatus_env.changed else 'auto' }}"
+  when: not ansible_check_mode
+
+- name: Wait for Gatus
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3001/health
+    status_code: [200]
+  register: gatus_ready
+  retries: 30
+  delay: 3
+  until: gatus_ready.status == 200
+  when: not ansible_check_mode

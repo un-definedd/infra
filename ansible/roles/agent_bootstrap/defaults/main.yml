@@ -1,4 +1,0 @@
-bootstrap_architectures:
-  x86_64: x64
-  aarch64: arm64
-bootstrap_arch: "{{ bootstrap_architectures[ansible_facts.architecture] }}"

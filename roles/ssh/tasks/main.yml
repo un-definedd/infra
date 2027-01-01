@@ -1,0 +1,44 @@
+# Before anything else: with passwords off and no key, nobody can log in.
+- name: Refuse to leave a machine without a way in
+  ansible.builtin.assert:
+    that: ssh_password_authentication or
+          (ssh_authorized_keys | rejectattr('state', 'defined') | list | length > 0)
+    fail_msg: Passwords are off and ssh_authorized_keys lists no key.
+    quiet: true
+
+- name: Manage who can log in
+  ansible.posix.authorized_key:
+    user: "{{ ansible_user }}"
+    key: "{{ item.key }} {{ item.name }}"
+    state: "{{ item.state | default('present') }}"
+  loop: "{{ ssh_authorized_keys }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.state | default('present') }}"
+
+# sshd keeps the first value it reads, and Raspberry Pi OS ships
+# 50-cloud-init.conf with "PasswordAuthentication yes". The 10- prefix wins.
+- name: Remove Port from the main sshd config, it is set in the drop-in
+  ansible.builtin.replace:
+    path: /etc/ssh/sshd_config
+    regexp: '^(Port\s+\d+)'
+    replace: '#\1'
+  notify: Reload ssh
+
+- name: Harden sshd
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/10-home-server.conf
+    mode: "0644"
+    content: |
+      # Managed by Ansible (home-server/roles/ssh)
+      Port {{ ssh_port }}
+      PermitRootLogin no
+      PubkeyAuthentication yes
+      PasswordAuthentication {{ ssh_password_authentication | ternary('yes', 'no') }}
+      KbdInteractiveAuthentication no
+      PermitEmptyPasswords no
+      X11Forwarding no
+  notify: Reload ssh
+
+- name: Check the resulting sshd config
+  ansible.builtin.command: sshd -t
+  changed_when: false

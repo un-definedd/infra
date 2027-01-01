@@ -1,0 +1,181 @@
+groups:
+- name: dns
+  rules:
+  - alert: DnsDown
+    expr: probe_success{job="dns"} == 0
+    for: 1m
+    labels: {severity: critical}
+    annotations:
+      summary: "Pi-hole is not answering DNS"
+      description: "Lookups through Pi-hole have failed for over a minute. Websites will stop loading at home."
+
+  - alert: UnboundDown
+    expr: dns_check_success{resolver="unbound"} == 0
+    for: 3m
+    labels: {severity: critical}
+    annotations:
+      summary: "Unbound is not resolving names"
+      description: "Pi-hole still answers cached names, but new lookups fail."
+
+  - alert: DnsRateLimited
+    expr: pihole_rate_limited_client > 0
+    labels: {severity: warning}
+    annotations:
+      summary: "Pi-hole is refusing DNS for {{ $labels.client }}"
+      description: "That device made more queries than the limit allows. If it is 192.168.1.1, every device still using the router for DNS is affected."
+
+  - alert: DnsSlow
+    expr: avg_over_time(probe_duration_seconds{job="dns"}[10m]) > 0.5
+    for: 10m
+    labels: {severity: warning}
+    annotations:
+      summary: "DNS is slow"
+      description: "Pi-hole lookups average {{ $value | humanizeDuration }} over 10 minutes."
+
+  - alert: PiholeBackupStale
+    expr: time() - pihole_backup_last_success_timestamp_seconds > 36 * 3600 or absent(pihole_backup_last_success_timestamp_seconds)
+    for: 30m
+    labels: {severity: warning}
+    annotations:
+      summary: "No good Pi-hole backup in 36 hours"
+      description: "Check: systemctl status pihole-backup.service"
+
+  - alert: DnsChecksStale
+    expr: time() - dns_check_timestamp_seconds > 600 or absent(dns_check_timestamp_seconds)
+    for: 5m
+    labels: {severity: warning}
+    annotations:
+      summary: "The DNS health check stopped running"
+      description: "Unbound and rate-limit alerts cannot fire. Check: systemctl status dns-check.timer"
+
+- name: machine
+  rules:
+  - alert: InternetDown
+    expr: max(probe_success{job="ping"}) == 0
+    for: 3m
+    labels: {severity: warning}
+    annotations:
+      summary: "No test website is reachable"
+      description: "All sites in pinghosts.yaml have failed for 3 minutes."
+
+  - alert: ServiceDown
+    expr: up{job!="speedtest"} == 0
+    for: 5m
+    labels: {severity: warning}
+    annotations:
+      summary: "{{ $labels.instance }} is not reporting metrics"
+      description: "Prometheus cannot reach its {{ $labels.job }} exporter. The machine or its network may be down."
+
+  # Includes the nightly updates and the Pi-hole backup.
+  - alert: UnitFailed
+    expr: node_systemd_unit_state{state="failed"} == 1
+    for: 2m
+    labels: {severity: warning}
+    annotations:
+      summary: "{{ $labels.instance }}: {{ $labels.name }} failed"
+      description: "Check: journalctl -u {{ $labels.name }} -n 50"
+
+  - alert: ProtectionDown
+    expr: node_systemd_unit_state{name=~"fail2ban.service|t3os-firewall.service|ufw.service", state="active"} == 0
+    for: 5m
+    labels: {severity: critical}
+    annotations:
+      summary: "{{ $labels.instance }}: {{ $labels.name }} is not running"
+      description: "The machine may be exposed. Check: systemctl status {{ $labels.name }}"
+
+  - alert: DiskAlmostFull
+    expr: node_filesystem_avail_bytes{mountpoint="/",fstype!="rootfs"} / node_filesystem_size_bytes{mountpoint="/",fstype!="rootfs"} < 0.15
+    for: 15m
+    labels: {severity: warning}
+    annotations:
+      summary: "{{ $labels.instance }}: only {{ $value | humanizePercentage }} of the disk is free"
+      description: "Services may stop working when the disk fills."
+
+  - alert: HighLoad
+    expr: node_load5 > 1.5 * count without (cpu, mode) (node_cpu_seconds_total{mode="idle"})
+    for: 15m
+    labels: {severity: warning}
+    annotations:
+      summary: "{{ $labels.instance }}: load is high ({{ $value | humanize }})"
+      description: "More work is queued than the CPU can handle."
+
+  - alert: TooHot
+    expr: max by (instance) (node_thermal_zone_temp) > 80
+    for: 5m
+    labels: {severity: warning}
+    annotations:
+      summary: "{{ $labels.instance }}: CPU is at {{ $value | humanize }}°C"
+      description: "A Raspberry Pi slows itself down from 80°C."
+
+  - alert: RebootRequired
+    expr: node_reboot_required == 1
+    for: 24h
+    labels: {severity: info}
+    annotations:
+      summary: "{{ $labels.instance }}: updates are waiting for a reboot"
+      description: "When a short outage is fine, run: ansible-playbook patch.yml --limit {{ $labels.instance }}"
+
+  - alert: TailscaleDown
+    expr: tailscale_running == 0
+    for: 5m
+    labels: {severity: warning}
+    annotations:
+      summary: "Tailscale is disconnected on the Pi"
+      description: "Remote access to the home network is down. Check: tailscale status"
+
+  - alert: RouterDown
+    expr: probe_success{job="lan", instance="192.168.1.1"} == 0
+    for: 2m
+    labels: {severity: critical}
+    annotations:
+      summary: "Home router (192.168.1.1) is not responding to ping"
+      description: "The Pi cannot reach the LAN gateway."
+
+  - alert: LocalHttpsDown
+    expr: probe_success{job="https_local"} == 0
+    for: 3m
+    labels: {severity: warning}
+    annotations:
+      summary: "{{ $labels.humanname }} is not answering"
+      description: "{{ $labels.instance }} has been unreachable for 3 minutes."
+
+  - alert: TlsCertExpiringSoon
+    expr: (probe_ssl_earliest_cert_expiry{job="https_local"} - time()) < 14 * 86400
+    for: 1h
+    labels: {severity: warning}
+    annotations:
+      summary: "TLS certificate for {{ $labels.humanname }} expires in under 14 days"
+      description: "Caddy Let's Encrypt renewal may be failing. Check: docker logs caddy"
+
+  - alert: GravityStale
+    expr: (time() - pihole_gravity_last_updated_seconds) > 14 * 86400
+    for: 6h
+    labels: {severity: info}
+    annotations:
+      summary: "Pi-hole blocklists haven't updated in over 14 days"
+      description: "Run: sudo pihole -g"
+
+- name: notifications
+  rules:
+  # Always firing. It keeps Healthchecks.io quiet: when it stops, the Pi, its
+  # internet or this stack is down, and Healthchecks.io sends the warning.
+  - alert: Watchdog
+    expr: vector(1)
+    labels: {severity: none}
+    annotations:
+      summary: "Alerting works"
+
+  - alert: TelegramDeliveryFailed
+    expr: sum(increase(alertmanager_notifications_failed_total{integration="telegram"}[30m])) > 0
+    labels: {severity: warning}
+    annotations:
+      summary: "Alertmanager failed to deliver a Telegram notification"
+      description: "Inspect Alertmanager logs and bot access. This warning may be visible only in Prometheus while delivery is down."
+
+  - alert: AlertmanagerUnavailable
+    expr: up{job="alertmanager"} == 0 or absent(up{job="alertmanager"}) or prometheus_notifications_alertmanagers_discovered == 0
+    for: 5m
+    labels: {severity: critical}
+    annotations:
+      summary: "Prometheus cannot reach Alertmanager"
+      description: "Check the Alertmanager container and service discovery."

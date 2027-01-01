@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source_dir=${1:-"$HOME/.dotfiles"}
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp"/{repo,home,bin}
+cp -r "$source_dir"/{.chezmoiroot,home} "$tmp/repo/"
+git -C "$tmp/repo" init -q -b main
+git -C "$tmp/repo" add .
+git -C "$tmp/repo" -c user.name=test -c user.email=test@example.org commit -qm fixture
+export HOME="$tmp/home" PATH="$tmp/bin:$PATH"
+unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANSIBLE_VAULT_PASSWORD_FILE
+for tool in mise nu; do
+  printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/$tool"
+done
+printf '#!/bin/sh\necho "[]"\n' >"$tmp/bin/claude"
+chmod +x "$tmp/bin/"*
+cp site.yml ansible.cfg "$tmp/"
+cp secrets.example.yml "$tmp/secrets.yml"
+ln -s "$PWD/roles" "$PWD/.collections" "$tmp/"
+cd "$tmp"
+cat >hosts.yml <<YAML
+dotfiles_hosts:
+  hosts:
+    fixture:
+      ansible_connection: local
+      dotfiles_repo: $tmp/repo
+      dotfiles_profile: personal-server
+YAML
+play() {
+  ansible-playbook -i hosts.yml site.yml --tags dotfiles "$@"
+}
+play
+test -f "$HOME/.codex/config.toml"
+test ! -e "$HOME/.config/hypr"
+play | tee "$tmp/second"
+grep -q 'changed=0' "$tmp/second"
+play --check

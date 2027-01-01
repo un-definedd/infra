@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Checks the alert rules and the Alertmanager config with their own tools. Needs Docker.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+unset ANSIBLE_VAULT_PASSWORD_FILE
+stack=roles/monitoring/files
+image() { grep -o "prom/$1:.*" "$stack/docker-compose.yml"; }
+cp "$stack"/prometheus/* tests/alerts.yml "$tmp/"
+
+cat >"$tmp/render.yml" <<'YAML'
+- hosts: localhost
+  gather_facts: false
+  vars:
+    home_domain: example.com
+    nvr: { address: 192.0.2.10 }
+    telegram: { bot_token: x, chat_id: 1 }
+    healthchecks: { ping_url: "https://example.com/ping" }
+    monitoring_peers: { results: [{ item: vps, stdout: 192.0.2.20 }] }
+  tasks:
+    - ansible.builtin.template:
+        src: "{{ templates }}/{{ item }}.j2"
+        dest: "{{ playbook_dir }}/{{ item }}"
+        mode: "0644"
+      loop: [nodes.yaml, https_local.yaml, lanhosts.yaml, alertmanager.yml]
+YAML
+ansible-playbook -i localhost, -i inventory -c local "$tmp/render.yml" -e "templates=$PWD/roles/monitoring/templates" >"$tmp/log" ||
+  { cat "$tmp/log"; exit 1; }
+chmod -R a+rX "$tmp"
+
+run() { docker run --rm --network none -v "$tmp:/etc/prometheus:ro" -w /etc/prometheus --entrypoint "$@"; }
+run promtool "$(image prometheus)" check config prometheus.yml
+run promtool "$(image prometheus)" test rules alerts.yml
+run amtool "$(image alertmanager)" check-config alertmanager.yml
+test "$(run amtool "$(image alertmanager)" config routes test --config.file=alertmanager.yml alertname=Watchdog severity=none)" = healthchecks
+test "$(run amtool "$(image alertmanager)" config routes test --config.file=alertmanager.yml alertname=UnitFailed severity=warning)" = telegram

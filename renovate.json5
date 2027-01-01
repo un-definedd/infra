@@ -1,0 +1,16 @@
+// Renovate opens a pull request for each new version. Small updates merge
+// themselves once the tests pass; major ones wait for you. Merging changes
+// nothing on the machines: run site.yml to deploy.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended", "helpers:pinGitHubActionDigests"],
+  timezone: "Asia/Kolkata",
+  schedule: ["* 0-8 * * 6"], // Saturday mornings
+  minimumReleaseAge: "7 days", // time for others to find a bad release
+  ignorePaths: ["roles/compose/**"], // the offline home server
+  packageRules: [
+    { matchUpdateTypes: ["minor", "patch", "digest"], groupName: "small updates", automerge: true },
+    // GitHub's registry has no release dates, so the wait would never end.
+    { matchPackageNames: ["ghcr.io/**"], minimumReleaseAge: null },
+  ],
+}

@@ -1,9 +1,0 @@
-- name: Read declared skills and tracked local skill trees from dotfiles
-  agent_skills:
-    operation: collect
-    dotfiles: "{{ agent_dotfiles }}"
-    manifest: "{{ agent_skill_manifest }}"
-    destinations: "{{ agent_skill_links | dict2items | selectattr('key', 'in', providers) | map(attribute='value') | list }}"
-  delegate_to: localhost
-  register: collected
-  no_log: "{{ not ansible_check_mode }}"

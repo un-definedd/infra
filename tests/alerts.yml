@@ -1,0 +1,39 @@
+# Unit tests for the alert rules. Run by tests/monitoring.
+rule_files: [alert.rules]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - { series: 'node_systemd_unit_state{instance="vps",name="system-update.service",state="failed"}', values: "0x4 1x20" }
+      - { series: 'node_systemd_unit_state{instance="pi",name="caddy.service",state="failed"}', values: "0x30" }
+      - { series: 'node_systemd_unit_state{instance="vps",name="fail2ban.service",state="active"}', values: "0x30" }
+      - { series: 'up{instance="vps",job="node"}', values: "0x30" }
+      - { series: 'up{instance="pi",job="node"}', values: "1x30" }
+    alert_rule_test:
+      - alertname: Watchdog
+        eval_time: 0m
+        exp_alerts:
+          - exp_labels: { severity: none }
+            exp_annotations: { summary: Alerting works }
+      - { alertname: UnitFailed, eval_time: 4m, exp_alerts: [] }
+      - alertname: UnitFailed
+        eval_time: 10m
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: vps, name: system-update.service, state: failed }
+            exp_annotations:
+              summary: "vps: system-update.service failed"
+              description: "Check: journalctl -u system-update.service -n 50"
+      - alertname: ProtectionDown
+        eval_time: 10m
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: vps, name: fail2ban.service, state: active }
+            exp_annotations:
+              summary: "vps: fail2ban.service is not running"
+              description: "The machine may be exposed. Check: systemctl status fail2ban.service"
+      - alertname: ServiceDown
+        eval_time: 10m
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: vps, job: node }
+            exp_annotations:
+              summary: "vps is not reporting metrics"
+              description: "Prometheus cannot reach its node exporter. The machine or its network may be down."

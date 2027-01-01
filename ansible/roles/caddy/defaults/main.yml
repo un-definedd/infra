@@ -1,5 +1,0 @@
-caddy_image: ghcr.io/caddybuilds/caddy-cloudflare:2.11.9
-caddy_domain: "{{ home_domain }}"
-# Each site is <name>.<caddy_domain>. home: where / redirects to, optional.
-caddy_sites: []
-cloudflare: {}

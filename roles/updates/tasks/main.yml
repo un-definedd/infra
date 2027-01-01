@@ -1,0 +1,22 @@
+- name: Install the update units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop: [system-update.service, system-update.timer]
+
+- name: Schedule system updates
+  ansible.builtin.systemd_service:
+    name: system-update.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode
+
+# These install only security fixes and report success even when they fail.
+- name: Turn off the distribution's own update timers
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  loop: [apt-daily.timer, apt-daily-upgrade.timer]

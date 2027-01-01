@@ -9,14 +9,9 @@
       "async": false
     },
     {
-      "name": "Test agents",
+      "name": "Test infrastructure",
       "icon": "test",
       "command": "mise run test"
-    },
-    {
-      "name": "Audit agents",
-      "icon": "lint",
-      "command": "mise run audit"
     }
   ]
 }

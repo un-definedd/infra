@@ -1,0 +1,9 @@
+[Unit]
+Description=Update Pi-hole every night
+
+[Timer]
+OnCalendar={{ pihole_update_schedule }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

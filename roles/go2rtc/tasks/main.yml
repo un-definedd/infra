@@ -1,0 +1,46 @@
+- name: Create go2rtc directories
+  ansible.builtin.file:
+    path: "{{ stacks_dir }}/go2rtc/config"
+    state: directory
+    mode: "0755"
+
+- name: Copy go2rtc compose file
+  ansible.builtin.copy:
+    src: "docker-compose.yml"
+    dest: "{{ stacks_dir }}/go2rtc/docker-compose.yml"
+    mode: "0644"
+
+- name: Write the go2rtc config
+  ansible.builtin.template:
+    src: go2rtc.yaml.j2
+    dest: "{{ stacks_dir }}/go2rtc/config/go2rtc.yaml"
+    mode: "0644"
+  diff: false
+  register: go2rtc_config
+
+- name: Write go2rtc environment file
+  ansible.builtin.copy:
+    dest: "{{ stacks_dir }}/go2rtc/.env"
+    mode: "0600"
+    content: |
+      NVR_USER={{ (nvr | default({})).username | default('') | urlencode | replace('/', '%2F') }}
+      NVR_PASS={{ (nvr | default({})).password | default('') | urlencode | replace('/', '%2F') }}
+  no_log: true
+  register: go2rtc_env
+
+- name: Start go2rtc
+  community.docker.docker_compose_v2:
+    project_src: "{{ stacks_dir }}/go2rtc"
+    remove_orphans: true
+    recreate: "{{ 'always' if go2rtc_config.changed or go2rtc_env.changed else 'auto' }}"
+  when: not ansible_check_mode
+
+- name: Wait for go2rtc
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3004/api
+    status_code: [200]
+  register: go2rtc_ready
+  retries: 30
+  delay: 2
+  until: go2rtc_ready.status == 200
+  when: not ansible_check_mode

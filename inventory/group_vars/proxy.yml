@@ -1,0 +1,21 @@
+firewall_rules_proxy:
+  - { port: 80, proto: tcp, comment: http }
+  - { port: 443, proto: tcp, comment: https, docker: true }
+  - { port: 443, proto: udp, comment: https (http3) }
+
+caddy_sites:
+  - { name: pihole, upstream: "127.0.0.1:8019", home: /admin/ }
+  - { name: grafana, upstream: "127.0.0.1:3000" }
+  - { name: net, redirect_to: "https://grafana.{{ home_domain }}" }
+  - { name: status, upstream: "127.0.0.1:3001" }
+  - { name: home, upstream: "127.0.0.1:3002" }
+  - { name: pdf, upstream: "127.0.0.1:3003" }
+  # Live camera viewer (go2rtc) behind Caddy basic_auth; raw go2rtc UI at /index.html.
+  - name: cams
+    upstream: "127.0.0.1:3004"
+    basic_auth_env: CAMS_AUTH
+    health_path: /healthz
+    health_upstream_path: /api
+    landing_src: "cameras.html"
+  # The NVR's own web page, so it gets a name and a valid certificate.
+  - { name: nvr, upstream: "{{ nvr.address }}:80" }

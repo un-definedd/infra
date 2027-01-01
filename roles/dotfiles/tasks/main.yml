@@ -1,0 +1,27 @@
+- name: Require an unprivileged Linux account
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.user_uid != 0
+      - ansible_facts.system == 'Linux'
+
+- name: Prepare the login environment
+  ansible.builtin.import_tasks: bootstrap.yml
+
+- name: Check out the dotfiles without discarding local edits
+  ansible.builtin.git:
+    repo: "{{ dotfiles_repo }}"
+    dest: ~/.dotfiles
+    version: "{{ dotfiles_version }}"
+    force: false
+  register: dotfiles_checkout
+
+- name: Apply the selected profile
+  ansible.builtin.import_tasks: apply.yml
+  environment:
+    PATH: "{{ dotfiles_path }}:{{ ansible_facts.env.PATH }}"
+  when: not ansible_check_mode
+
+- name: Keep them updated
+  ansible.builtin.import_tasks: schedule.yml
+  become: true
+  when: "'unattended' in group_names"

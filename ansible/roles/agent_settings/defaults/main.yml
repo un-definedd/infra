@@ -1,1 +1,0 @@
-agent_dotfiles: "{{ lookup('ansible.builtin.env', 'HOME') }}/.dotfiles/home"

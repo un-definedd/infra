@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cameras — Live Grid</title>
+  <style>
+    :root {
+      --bg: #0b0d10;
+      --surface: #141820;
+      --surface-hover: #1c222d;
+      --border: #242b38;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top bar */
+    .cv-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+      padding: 10px 16px;
+      background: rgba(11, 13, 16, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .cv-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+    }
+
+    .cv-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+    }
+
+    .cv-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Header options, each group beside its own label */
+    .cv-fields { gap: 8px 18px; }
+
+    .cv-field {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .cv-field-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .cv-field-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      min-height: 32px;
+    }
+
+    .cv-pill-group {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .cv-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .cv-btn:hover {
+      color: var(--text);
+      background: var(--surface-hover);
+    }
+
+    .cv-btn.is-active {
+      color: #fff;
+      background: var(--accent);
+    }
+
+    .cv-btn-outline {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .cv-btn-outline:hover {
+      color: var(--text);
+      border-color: #364154;
+    }
+
+    /* Camera grid */
+    .cv-grid {
+      display: grid;
+      gap: 8px;
+      padding: 10px;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      grid-auto-flow: dense; /* small tiles fill the gaps beside large ones */
+    }
+
+    .cv-grid[data-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cv-grid[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .cv-grid[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .cv-grid[data-cols="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+    @media (max-width: 720px) {
+      .cv-grid,
+      .cv-grid[data-cols="2"],
+      .cv-grid[data-cols="3"],
+      .cv-grid[data-cols="4"],
+      .cv-grid[data-cols="5"] {
+        grid-template-columns: 1fr;
+        padding: 8px;
+      }
+      .cv-cols-field { display: none; }
+    }
+
+    @media (min-width: 721px) {
+      .cv-card.is-large {
+        grid-column: span 2;
+        grid-row: span 2;
+        align-self: stretch;
+        justify-self: stretch;
+      }
+    }
+
+    .cv-empty {
+      grid-column: 1 / -1;
+      margin: 0;
+      padding: 80px 16px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    /* Customize panel */
+    .cv-menu { position: relative; }
+
+    .cv-panel {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: var(--cv-panel-left, 0);
+      width: 300px;
+      max-height: calc(100vh - 150px);
+      overflow-y: auto;
+      padding: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    .cv-panel[hidden] { display: none; }
+
+    @media (max-width: 720px) {
+      .cv-menu { position: static; }
+      .cv-panel { left: 8px; right: 8px; width: auto; max-height: 65vh; }
+    }
+
+    .cv-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .cv-pick {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 4px;
+      font-size: 13px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .cv-pick:hover { background: var(--surface-hover); }
+    .cv-pick input { accent-color: var(--accent); }
+
+    .cv-save {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .cv-save label { width: 100%; font-size: 13px; font-weight: 600; }
+
+    .cv-save input {
+      width: 100%;
+      padding: 7px 10px;
+      font: inherit;
+      font-size: 16px; /* smaller text makes iOS zoom in on focus */
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+
+    .cv-save .cv-btn[hidden] { display: none; }
+    .cv-btn-danger { color: var(--danger); }
+
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .cv-card {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+
+    .cv-card:hover {
+      border-color: #4b5a73;
+    }
+
+    .cv-card.is-dragging { opacity: 0.45; }
+    .cv-card.is-drop-target { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+
+    .cv-card video-stream {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .cv-card video-stream video {
+      width: 100%;
+      height: 100%;
+      /* The NVR squeezes the full 16:9 picture into 704x576 for sub streams, so
+         stretch it back. Cropping or letterboxing would show it wrong. */
+      object-fit: fill;
+      display: block;
+      background: #000;
+    }
+
+    /* Style go2rtc's injected .info overlay cleanly */
+    video-stream .info {
+      padding: 8px 10px !important;
+      font-size: 10px !important;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      z-index: 2;
+    }
+
+    video-stream .info .mode {
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(4px);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    video-stream .info .status {
+      background: rgba(239, 68, 68, 0.8);
+      padding: 2px 6px;
+      border-radius: 4px;
+      empty-cells: hide;
+    }
+
+    video-stream .info .status:empty {
+      display: none;
+    }
+
+    /* Hide default controls on grid cards; keep in fullscreen modal */
+    .cv-card video-stream video::-webkit-media-controls {
+      display: none !important;
+    }
+
+    .cv-card-footer {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 3;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 8px;
+      padding: 22px 10px 8px;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0));
+      pointer-events: none;
+    }
+
+    .cv-card-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1 1 120px;
+      min-width: 0;
+      font-size: 13px;
+      font-weight: 500;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+    }
+
+    .cv-card-title span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .cv-ch {
+      font-size: 10px;
+      font-weight: 600;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.14);
+      padding: 2px 5px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .cv-card-actions {
+      display: flex;
+      gap: 4px;
+      pointer-events: auto;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+
+    .cv-card:hover .cv-card-actions,
+    .cv-card:focus-within .cv-card-actions {
+      opacity: 1;
+    }
+
+    @media (hover: none) {
+      .cv-card-actions { opacity: 1; }
+    }
+
+    .cv-icon-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(15, 23, 42, 0.78);
+      color: #fff;
+      border-radius: 6px;
+      padding: 4px 7px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      backdrop-filter: blur(4px);
+    }
+
+    .cv-icon-btn:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .cv-drag {
+      cursor: grab;
+      touch-action: none; /* let a finger drag the tile instead of scrolling */
+    }
+
+    @media (max-width: 720px) {
+      .cv-icon-btn[data-action="size"] { display: none; }
+    }
+
+    /* Fullscreen HD Modal */
+    .cv-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      flex-direction: column;
+      background: rgba(5, 7, 10, 0.96);
+      backdrop-filter: blur(8px);
+    }
+
+    html:has(.cv-modal.is-open) { overflow: hidden; }
+
+    .cv-modal.is-open {
+      display: flex;
+    }
+
+    .cv-modal-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .cv-modal-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .cv-modal-body {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      container-type: size;
+    }
+
+    /* Largest 16:9 box that fits */
+    .cv-modal-body video-stream {
+      overflow: hidden;
+      display: block;
+      width: min(100cqw, 100cqh * 16 / 9);
+      aspect-ratio: 16 / 9;
+    }
+
+    .cv-modal-body video-stream.is-zoomed { cursor: grab; }
+    .cv-modal-body video-stream.is-zoomed:active { cursor: grabbing; }
+    .cv-modal-body video-stream.is-zoomed video { pointer-events: none; }
+
+    .cv-modal-body video-stream video {
+      position: absolute;
+      object-fit: fill;
+      display: block;
+      background: #000;
+    }
+  </style>
+</head>
+<body>
+  <header class="cv-header">
+    <div class="cv-brand">
+      <span class="cv-dot" aria-hidden="true"></span>
+      <span>Cameras</span>
+      <span id="cv-count" style="color: var(--muted); font-weight: 400; font-size: 13px;"></span>
+    </div>
+
+    <div class="cv-controls cv-fields">
+      <div class="cv-field">
+        <span class="cv-field-label" id="cv-layouts-label">Layout</span>
+        <div class="cv-field-row">
+          <div class="cv-pill-group" id="cv-layouts" role="group" aria-labelledby="cv-layouts-label" style="flex-wrap: wrap;"></div>
+
+          <div class="cv-menu" id="cv-menu">
+            <button class="cv-btn cv-btn-outline" id="cv-panel-toggle" aria-expanded="false" aria-controls="cv-panel">Customize</button>
+            <div class="cv-panel" id="cv-panel" hidden>
+              <div class="cv-panel-head">
+                <span>Cameras</span>
+                <span>
+                  <button type="button" class="cv-btn" id="cv-pick-all">Select all</button>
+                  <button type="button" class="cv-btn" id="cv-pick-none">Clear</button>
+                </span>
+              </div>
+              <div id="cv-picks"></div>
+              <form class="cv-save" id="cv-save">
+                <label for="cv-name">Layout name</label>
+                <input id="cv-name" maxlength="30" required autocomplete="off" placeholder="e.g. Night watch">
+                <button type="submit" class="cv-btn is-active" id="cv-save-btn">Save layout</button>
+                <button type="button" class="cv-btn cv-btn-outline" id="cv-save-new">Save as new</button>
+                <button type="button" class="cv-btn cv-btn-danger" id="cv-delete">Delete</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cv-field cv-cols-field">
+        <span class="cv-field-label" id="cv-cols-label">Columns</span>
+        <div class="cv-field-row">
+          <div class="cv-pill-group" id="cv-cols" role="group" aria-labelledby="cv-cols-label">
+            <button class="cv-btn" data-cols="auto">Auto</button>
+            <button class="cv-btn" data-cols="2">2</button>
+            <button class="cv-btn" data-cols="3">3</button>
+            <button class="cv-btn" data-cols="4">4</button>
+            <button class="cv-btn" data-cols="5">5</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="cv-field">
+        <span class="cv-field-label" id="cv-quality-label">Quality</span>
+        <div class="cv-field-row">
+          <div class="cv-pill-group" id="cv-quality" role="group" aria-labelledby="cv-quality-label" title="Set every camera">
+            <button class="cv-btn" data-quality="sub">Low</button>
+            <button class="cv-btn" data-quality="hd">HD</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="cv-field">
+        <span class="cv-field-label" id="cv-open-label">Open</span>
+        <div class="cv-field-row" role="group" aria-labelledby="cv-open-label">
+          <a class="cv-btn cv-btn-outline" href="/index.html" title="go2rtc stream list">go2rtc <span aria-hidden="true">&#x2197;</span></a>
+          <a class="cv-btn cv-btn-outline" href="https://nvr.__HOME_DOMAIN__" target="_blank" rel="noopener" title="NVR UI">NVR <span aria-hidden="true">&#x2197;</span></a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="cv-grid" id="cv-grid"></main>
+
+  <div class="cv-modal" id="cv-modal" role="dialog" aria-modal="true" aria-labelledby="cv-modal-name">
+    <div class="cv-modal-bar">
+      <div class="cv-modal-title">
+        <span class="cv-ch" id="cv-modal-ch"></span>
+        <span id="cv-modal-name"></span>
+      </div>
+      <div class="cv-controls">
+        <div class="cv-pill-group" id="cv-modal-quality">
+          <button class="cv-btn" data-mq="hd">HD (4MP)</button>
+          <button class="cv-btn" data-mq="sub">Low</button>
+        </div>
+        <button class="cv-btn cv-btn-outline" id="cv-modal-snap">Snapshot</button>
+        <button class="cv-btn cv-btn-outline" id="cv-modal-prev" title="Previous camera (Left arrow)">Prev</button>
+        <button class="cv-btn cv-btn-outline" id="cv-modal-next" title="Next camera (Right arrow)">Next</button>
+        <button class="cv-btn is-active" id="cv-modal-close" title="Close (Esc)">Close</button>
+      </div>
+    </div>
+    <div class="cv-modal-body" id="cv-modal-body"></div>
+  </div>
+
+  <script type="module" src="/video-stream.js"></script>
+  <script type="module">
+    // Filled in by roles/caddy from nvr.cameras in secrets.yml.
+    const CAMERAS = __CAMERAS__.map((cam, i) => ({ ...cam, ch: i + 1 }));
+
+    const STREAM_MODE = 'mse,mp4,hls,mjpeg';
+
+    const camById = new Map(CAMERAS.map(c => [c.id, c]));
+
+    function readJSON(key) {
+      try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+    }
+
+    // Drop anything unusable, e.g. cameras removed since the layout was saved.
+    function cleanTiles(tiles) {
+      const seen = new Set();
+      return (Array.isArray(tiles) ? tiles : [])
+        .filter(t => t && camById.has(t.id) && !seen.has(t.id) && seen.add(t.id))
+        .map(t => ({ id: t.id, quality: t.quality === 'hd' ? 'hd' : 'sub', large: Boolean(t.large) }));
+    }
+
+    // Columns and quality used outside saved layouts.
+    const prefs = {
+      cols: localStorage.getItem('cv.cols') || 'auto',
+      quality: localStorage.getItem('cv.quality') || 'sub',
+    };
+
+    // Saved layouts: [{ id, name, cols, tiles: [{ id, quality, large }] }]
+    let layouts = (readJSON('cv.layouts') || [])
+      .filter(l => l && l.id && l.name)
+      .map(l => ({ id: l.id, name: l.name, cols: l.cols || 'auto', tiles: cleanTiles(l.tiles) }));
+
+    // Built-in layout: every camera in channel order. Never stored, so it cannot
+    // be overwritten or deleted, and it picks up cameras added to CAMERAS.
+    function allCameras() {
+      return {
+        id: null,
+        name: 'All cameras',
+        cols: prefs.cols,
+        tiles: CAMERAS.map(c => ({ id: c.id, quality: prefs.quality === 'hd' ? 'hd' : 'sub', large: false })),
+      };
+    }
+
+    // What is on screen now, including changes not saved to a layout.
+    const savedView = readJSON('cv.view');
+    const state = {
+      layoutId: layouts.some(l => l.id === savedView?.layoutId) ? savedView.layoutId : null,
+      cols: savedView?.cols || prefs.cols,
+      tiles: savedView
+        ? cleanTiles(savedView.tiles)
+        : allCameras().tiles,
+      modalCamIndex: -1,
+      modalQuality: 'hd',
+    };
+
+    const gridEl = document.getElementById('cv-grid');
+    const countEl = document.getElementById('cv-count');
+    const layoutsEl = document.getElementById('cv-layouts');
+    const colsEl = document.getElementById('cv-cols');
+    const qualityEl = document.getElementById('cv-quality');
+
+    const menuEl = document.getElementById('cv-menu');
+    const panelEl = document.getElementById('cv-panel');
+    const panelToggleEl = document.getElementById('cv-panel-toggle');
+    const picksEl = document.getElementById('cv-picks');
+    const nameEl = document.getElementById('cv-name');
+
+    const modalEl = document.getElementById('cv-modal');
+    const modalBodyEl = document.getElementById('cv-modal-body');
+    const modalChEl = document.getElementById('cv-modal-ch');
+    const modalNameEl = document.getElementById('cv-modal-name');
+    const modalQualityEl = document.getElementById('cv-modal-quality');
+
+    function visibleCameras() {
+      return state.tiles.map(t => camById.get(t.id));
+    }
+
+    function activeLayout() {
+      return layouts.find(l => l.id === state.layoutId);
+    }
+
+    function isModified(layout) {
+      return layout.cols !== state.cols || JSON.stringify(layout.tiles) !== JSON.stringify(state.tiles);
+    }
+
+    function showLayout(layout) {
+      state.layoutId = layout.id;
+      state.cols = layout.cols;
+      state.tiles = structuredClone(layout.tiles);
+      update();
+    }
+
+    function enableZoom(player) {
+      let scale = 1;
+      // Fractions of the viewport keep the crop stable when the window resizes.
+      let x = 0, y = 0;
+      let drag = null;
+
+      function apply(next, left, top) {
+        scale = next;
+        x = Math.max(1 - scale, Math.min(0, left));
+        y = Math.max(1 - scale, Math.min(0, top));
+        // Resize the video inside the clipped viewport without transforming
+        // the playback layer or toggling native controls on the first zoom.
+        const style = player.video.style;
+        style.width = style.height = scale * 100 + '%';
+        style.left = x * 100 + '%';
+        style.top = y * 100 + '%';
+        player.classList.toggle('is-zoomed', scale > 1);
+      }
+
+      player.addEventListener('wheel', ev => {
+        if (!player.video || ev.ctrlKey || ev.metaKey || !ev.deltaY) return;
+        if (scale === 1 && ev.deltaY > 0) return;
+        ev.preventDefault();
+        const rect = player.getBoundingClientRect();
+        const px = (ev.clientX - rect.left) / rect.width;
+        const py = (ev.clientY - rect.top) / rect.height;
+        const delta = ev.deltaMode === 0 ? ev.deltaY : Math.sign(ev.deltaY) * 100;
+        const zoom = scale * Math.exp(-delta * 0.002);
+        const next = zoom < 1.001 ? 1 : Math.min(8, zoom);
+        // Keep the point under the mouse fixed.
+        apply(next, px + (x - px) * next / scale, py + (y - py) * next / scale);
+      }, { passive: false });
+
+      player.addEventListener('pointerdown', ev => {
+        if (scale === 1 || ev.pointerType !== 'mouse' || ev.button !== 0) return;
+        ev.preventDefault();
+        player.setPointerCapture(ev.pointerId);
+        drag = ev;
+      });
+      player.addEventListener('pointermove', ev => {
+        if (drag?.pointerId !== ev.pointerId) return;
+        apply(scale, x + (ev.clientX - drag.clientX) / player.clientWidth,
+          y + (ev.clientY - drag.clientY) / player.clientHeight);
+        drag = ev;
+      });
+      player.addEventListener('lostpointercapture', () => { drag = null; });
+      player.addEventListener('dblclick', ev => {
+        if (scale === 1) return;
+        ev.preventDefault();
+        apply(1, 0, 0);
+      });
+    }
+
+    function createPlayer(streamName, { controls = false, audio = false, lazy = false } = {}) {
+      const el = document.createElement('video-stream');
+      el.background = false;
+      el.mode = STREAM_MODE;
+      if (lazy) el.visibilityThreshold = 0.05;
+      if (!audio) el.media = 'video';
+      el.src = new URL('/api/ws?src=' + encodeURIComponent(streamName), location.href);
+      requestAnimationFrame(() => {
+        if (el.video) {
+          el.video.controls = controls;
+          el.video.muted = !audio;
+        }
+      });
+      return el;
+    }
+
+    function downloadSnapshot(cam, quality = 'hd') {
+      const stream = `${cam.id}_${quality}`;
+      const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const a = document.createElement('a');
+      a.href = `/api/frame.jpeg?src=${encodeURIComponent(stream)}`;
+      a.download = `${cam.id}-${ts}.jpg`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    function pill(label, active, onClick) {
+      const btn = document.createElement('button');
+      btn.className = 'cv-btn' + (active ? ' is-active' : '');
+      btn.setAttribute('aria-pressed', active);
+      btn.textContent = label;
+      btn.addEventListener('click', onClick);
+      return btn;
+    }
+
+    function renderControls() {
+      layoutsEl.replaceChildren(...[allCameras(), ...layouts].map(l => {
+        const active = l.id === state.layoutId;
+        const modified = active && isModified(l);
+        const btn = pill(l.name + (modified ? ' *' : ''), active, () => showLayout(l));
+        if (modified) {
+          btn.title = l.id
+            ? 'Unsaved changes. Click to go back to the saved layout.'
+            : 'Unsaved changes. Click to show every camera again.';
+        }
+        return btn;
+      }));
+
+      gridEl.dataset.cols = state.cols;
+      for (const btn of colsEl.querySelectorAll('button')) {
+        btn.classList.toggle('is-active', btn.dataset.cols === state.cols);
+      }
+      for (const btn of qualityEl.querySelectorAll('button')) {
+        btn.classList.toggle('is-active',
+          state.tiles.length > 0 && state.tiles.every(t => t.quality === btn.dataset.quality));
+      }
+      for (const box of picksEl.querySelectorAll('input')) {
+        box.checked = state.tiles.some(t => t.id === box.value);
+      }
+
+      const layout = activeLayout();
+      document.getElementById('cv-save-btn').textContent = layout ? 'Save changes' : 'Save layout';
+      document.getElementById('cv-save-new').hidden = !layout;
+      document.getElementById('cv-delete').hidden = !layout;
+    }
+
+    // Camera id -> { el, player, quality }. Cards are reused so that a change to
+    // one tile does not reconnect the other streams.
+    const cards = new Map();
+
+    function closePlayer(player) {
+      player.remove();
+      // go2rtc otherwise keeps a removed stream open for another 5 seconds.
+      if (player.video) player.ondisconnect();
+    }
+
+    function createCard(cam) {
+      const el = document.createElement('article');
+      el.className = 'cv-card';
+      el.tabIndex = 0;
+      el.dataset.id = cam.id;
+      el.setAttribute('aria-label', `Open ${cam.name} in HD`);
+      el.innerHTML = `
+        <div class="cv-card-footer">
+          <div class="cv-card-title">
+            <span class="cv-ch">CH ${cam.ch}</span>
+            <span>${cam.name}</span>
+          </div>
+          <div class="cv-card-actions">
+            <button type="button" class="cv-icon-btn cv-drag" data-action="move" title="Drag to move (or use arrow keys)" aria-label="Move ${cam.name}">&#x2725;</button>
+            <button type="button" class="cv-icon-btn" data-action="quality"></button>
+            <button type="button" class="cv-icon-btn" data-action="size"></button>
+            <button type="button" class="cv-icon-btn" data-action="snap" title="Download 4MP snapshot">Snap</button>
+            <button type="button" class="cv-icon-btn" data-action="remove" title="Remove from view" aria-label="Remove ${cam.name} from view">&times;</button>
+          </div>
+        </div>
+      `;
+
+      el.addEventListener('click', (ev) => {
+        const action = ev.target.closest('button[data-action]')?.dataset.action;
+        const index = state.tiles.findIndex(t => t.id === cam.id);
+        const tile = state.tiles[index];
+        if (!action) {
+          openModal(index);
+        } else if (action === 'snap') {
+          downloadSnapshot(cam, 'hd');
+        } else if (action === 'quality') {
+          tile.quality = tile.quality === 'hd' ? 'sub' : 'hd';
+          update();
+        } else if (action === 'size') {
+          tile.large = !tile.large;
+          tile.quality = tile.large ? 'hd' : 'sub';
+          update();
+        } else if (action === 'remove') {
+          state.tiles.splice(index, 1);
+          update();
+        }
+      });
+
+      el.addEventListener('keydown', (ev) => {
+        if (ev.target === el && (ev.key === 'Enter' || ev.key === ' ')) {
+          ev.preventDefault();
+          openModal(state.tiles.findIndex(t => t.id === cam.id));
+        }
+      });
+
+      const handle = el.querySelector('.cv-drag');
+      handle.addEventListener('pointerdown', (ev) => startDrag(ev, el, handle));
+      handle.addEventListener('keydown', (ev) => {
+        const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[ev.key];
+        if (!step) return;
+        ev.preventDefault();
+        moveTile(cam.id, state.tiles.findIndex(t => t.id === cam.id) + step);
+        handle.focus();
+      });
+
+      return { el, player: null, quality: null };
+    }
+
+    function renderGrid() {
+      countEl.textContent = `(${state.tiles.length})`;
+
+      for (const [id, card] of cards) {
+        if (state.tiles.some(t => t.id === id)) continue;
+        closePlayer(card.player);
+        card.el.remove();
+        cards.delete(id);
+      }
+      gridEl.querySelector('.cv-empty')?.remove();
+
+      state.tiles.forEach((tile, i) => {
+        const cam = camById.get(tile.id);
+        if (!cards.has(tile.id)) cards.set(tile.id, createCard(cam));
+        const card = cards.get(tile.id);
+
+        if (card.quality !== tile.quality) {
+          if (card.player) closePlayer(card.player);
+          card.player = createPlayer(`${tile.id}_${tile.quality}`, { controls: false, audio: false, lazy: true });
+          card.quality = tile.quality;
+          card.el.prepend(card.player);
+        }
+
+        card.el.classList.toggle('is-large', tile.large);
+        const qualityBtn = card.el.querySelector('[data-action="quality"]');
+        qualityBtn.textContent = tile.quality === 'hd' ? 'HD' : 'Low';
+        qualityBtn.title = `Showing ${qualityBtn.textContent}. Click to switch to ${tile.quality === 'hd' ? 'Low' : 'HD'}.`;
+        const sizeBtn = card.el.querySelector('[data-action="size"]');
+        sizeBtn.textContent = tile.large ? 'Small' : 'Large';
+        sizeBtn.title = tile.large ? 'Make small and switch to Low' : 'Make large and switch to HD';
+
+        if (gridEl.children[i] !== card.el) gridEl.insertBefore(card.el, gridEl.children[i] || null);
+      });
+
+      if (!state.tiles.length) {
+        const empty = document.createElement('p');
+        empty.className = 'cv-empty';
+        empty.textContent = 'No cameras selected. Click All cameras, or choose some under Customize.';
+        gridEl.appendChild(empty);
+      }
+    }
+
+    function moveTile(id, to) {
+      const from = state.tiles.findIndex(t => t.id === id);
+      if (to < 0 || to >= state.tiles.length || to === from) return;
+      const target = cards.get(state.tiles[to].id).el;
+      state.tiles.splice(to, 0, ...state.tiles.splice(from, 1));
+      // Move only this card in the page, so the other videos keep playing.
+      target[to > from ? 'after' : 'before'](cards.get(id).el);
+      update();
+    }
+
+    // Pointer events rather than HTML drag-and-drop, which touch screens lack.
+    function startDrag(ev, el, handle) {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      handle.focus();
+      handle.setPointerCapture(ev.pointerId);
+      el.classList.add('is-dragging');
+
+      let x = ev.clientX;
+      let y = ev.clientY;
+      let target = null;
+      let frame = requestAnimationFrame(tick);
+
+      function tick() {
+        const edge = 70;
+        if (y < edge) window.scrollBy(0, -10);
+        else if (y > innerHeight - edge) window.scrollBy(0, 10);
+
+        const over = document.elementFromPoint(x, y)?.closest('.cv-card');
+        const next = over && over !== el ? over : null;
+        if (next !== target) {
+          target?.classList.remove('is-drop-target');
+          next?.classList.add('is-drop-target');
+          target = next;
+        }
+        frame = requestAnimationFrame(tick);
+      }
+
+      function onMove(e) {
+        x = e.clientX;
+        y = e.clientY;
+      }
+
+      function finish(e) {
+        cancelAnimationFrame(frame);
+        listeners.abort();
+        el.classList.remove('is-dragging');
+        target?.classList.remove('is-drop-target');
+        if (e.type !== 'pointerup') return;
+        const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.cv-card');
+        if (over && over !== el) {
+          moveTile(el.dataset.id, state.tiles.findIndex(t => t.id === over.dataset.id));
+        }
+      }
+
+      const listeners = new AbortController();
+      const opts = { signal: listeners.signal };
+      handle.addEventListener('pointermove', onMove, opts);
+      handle.addEventListener('pointerup', finish, opts);
+      handle.addEventListener('pointercancel', finish, opts);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') finish(e); }, opts);
+    }
+
+    function openModal(index) {
+      const cams = visibleCameras();
+      if (!cams.length) return;
+      state.modalCamIndex = (index + cams.length) % cams.length;
+      const cam = cams[state.modalCamIndex];
+
+      modalChEl.textContent = `CH ${cam.ch}`;
+      modalNameEl.textContent = cam.name;
+      for (const btn of modalQualityEl.querySelectorAll('button')) {
+        btn.classList.toggle('is-active', btn.dataset.mq === state.modalQuality);
+      }
+
+      if (modalBodyEl.firstChild) closePlayer(modalBodyEl.firstChild);
+      const player = createPlayer(`${cam.id}_${state.modalQuality}`, { controls: true });
+      enableZoom(player);
+      modalBodyEl.appendChild(player);
+      modalEl.classList.add('is-open');
+    }
+
+    function closeModal() {
+      modalEl.classList.remove('is-open');
+      if (modalBodyEl.firstChild) closePlayer(modalBodyEl.firstChild);
+      state.modalCamIndex = -1;
+    }
+
+    colsEl.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('button[data-cols]');
+      if (!btn) return;
+      state.cols = btn.dataset.cols;
+      if (!state.layoutId) {
+        prefs.cols = state.cols;
+        localStorage.setItem('cv.cols', prefs.cols);
+      }
+      update();
+    });
+
+    qualityEl.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('button[data-quality]');
+      if (!btn) return;
+      for (const tile of state.tiles) tile.quality = btn.dataset.quality;
+      if (!state.layoutId) {
+        prefs.quality = btn.dataset.quality;
+        localStorage.setItem('cv.quality', prefs.quality);
+      }
+      update();
+    });
+
+    // Customize panel
+    for (const cam of CAMERAS) {
+      const label = document.createElement('label');
+      label.className = 'cv-pick';
+      label.innerHTML = `<input type="checkbox" value="${cam.id}"><span class="cv-ch">CH ${cam.ch}</span><span>${cam.name}</span>`;
+      picksEl.appendChild(label);
+    }
+
+    function setPanelOpen(open) {
+      panelEl.hidden = !open;
+      panelToggleEl.setAttribute('aria-expanded', open);
+      if (open) {
+        nameEl.value = activeLayout()?.name || '';
+        placePanel();
+      }
+    }
+
+    // Line the panel up with its button, shifted left if it would leave the screen.
+    function placePanel() {
+      const room = document.documentElement.clientWidth - 16 - panelEl.offsetWidth;
+      const left = Math.min(0, room - menuEl.getBoundingClientRect().left);
+      panelEl.style.setProperty('--cv-panel-left', `${left}px`);
+    }
+    window.addEventListener('resize', () => { if (!panelEl.hidden) placePanel(); });
+
+    function addCameras(ids) {
+      for (const id of ids) {
+        if (!state.tiles.some(t => t.id === id)) {
+          state.tiles.push({ id, quality: prefs.quality === 'hd' ? 'hd' : 'sub', large: false });
+        }
+      }
+    }
+
+    function saveLayout(asNew) {
+      const name = nameEl.value.trim();
+      if (!name) {
+        nameEl.value = '';
+        nameEl.reportValidity();
+        return;
+      }
+      let layout = asNew ? null : activeLayout();
+      if (!layout) {
+        layout = { id: `${Date.now()}` };
+        layouts.push(layout);
+      }
+      Object.assign(layout, { name, cols: state.cols, tiles: structuredClone(state.tiles) });
+      state.layoutId = layout.id;
+      localStorage.setItem('cv.layouts', JSON.stringify(layouts));
+      setPanelOpen(false);
+      update();
+    }
+
+    panelToggleEl.addEventListener('click', () => setPanelOpen(panelEl.hidden));
+    document.addEventListener('pointerdown', (ev) => {
+      if (!panelEl.hidden && !menuEl.contains(ev.target)) setPanelOpen(false);
+    });
+    picksEl.addEventListener('change', (ev) => {
+      if (ev.target.checked) addCameras([ev.target.value]);
+      else state.tiles = state.tiles.filter(t => t.id !== ev.target.value);
+      update();
+    });
+    document.getElementById('cv-pick-all').addEventListener('click', () => {
+      addCameras(CAMERAS.map(c => c.id));
+      update();
+    });
+    document.getElementById('cv-pick-none').addEventListener('click', () => {
+      state.tiles = [];
+      update();
+    });
+    document.getElementById('cv-save').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      saveLayout(false);
+    });
+    document.getElementById('cv-save-new').addEventListener('click', () => saveLayout(true));
+    document.getElementById('cv-delete').addEventListener('click', () => {
+      const layout = activeLayout();
+      if (!layout || !confirm(`Delete the layout "${layout.name}"?`)) return;
+      layouts = layouts.filter(l => l !== layout);
+      localStorage.setItem('cv.layouts', JSON.stringify(layouts));
+      setPanelOpen(false);
+      showLayout(allCameras());
+    });
+
+    modalQualityEl.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('button[data-mq]');
+      if (!btn || state.modalCamIndex < 0) return;
+      state.modalQuality = btn.dataset.mq;
+      openModal(state.modalCamIndex);
+    });
+
+    document.getElementById('cv-modal-snap').addEventListener('click', () => {
+      const cam = visibleCameras()[state.modalCamIndex];
+      if (cam) downloadSnapshot(cam, 'hd');
+    });
+    document.getElementById('cv-modal-prev').addEventListener('click', () => openModal(state.modalCamIndex - 1));
+    document.getElementById('cv-modal-next').addEventListener('click', () => openModal(state.modalCamIndex + 1));
+    document.getElementById('cv-modal-close').addEventListener('click', closeModal);
+
+    document.addEventListener('keydown', (ev) => {
+      if (!modalEl.classList.contains('is-open')) {
+        if (ev.key === 'Escape' && !panelEl.hidden) {
+          setPanelOpen(false);
+          panelToggleEl.focus();
+        }
+        return;
+      }
+      if (ev.key === 'Escape') closeModal();
+      else if (ev.key === 'ArrowLeft') openModal(state.modalCamIndex - 1);
+      else if (ev.key === 'ArrowRight') openModal(state.modalCamIndex + 1);
+    });
+
+    function update() {
+      const { layoutId, cols, tiles } = state;
+      localStorage.setItem('cv.view', JSON.stringify({ layoutId, cols, tiles }));
+      renderControls();
+      renderGrid();
+    }
+
+    update();
+  </script>
+</body>
+</html>

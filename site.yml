@@ -1,0 +1,66 @@
+- name: Configure home machines
+  hosts: home_hosts
+  become: true
+  serial: 1
+  roles:
+    - { role: base, tags: base }
+    - { role: ssh, tags: ssh }
+    - { role: firewall, tags: firewall }
+
+- name: Configure DNS
+  hosts: dns
+  vars_files: [secrets.yml]
+  become: true
+  serial: 1
+  roles:
+    - { role: unbound, tags: unbound }
+    - { role: pihole, tags: pihole }
+    - { role: pihole_backup, tags: backup }
+
+- name: Configure remote access
+  hosts: remote_access
+  become: true
+  roles:
+    - { role: tailscale, tags: tailscale }
+
+- name: Report metrics to the Pi
+  hosts: monitored_hosts
+  become: true
+  roles:
+    - { role: node_exporter, tags: monitoring }
+
+- name: Deploy containers
+  hosts: docker_hosts
+  vars_files: [secrets.yml]
+  become: true
+  roles:
+    - { role: docker, tags: docker }
+    - { role: monitoring, tags: monitoring, when: "'monitoring' in group_names" }
+    - { role: gatus, tags: gatus, when: "'gatus' in group_names" }
+    - { role: homepage, tags: homepage, when: "'homepage' in group_names" }
+    - { role: stirling_pdf, tags: stirling_pdf, when: "'stirling_pdf' in group_names" }
+    - { role: go2rtc, tags: go2rtc, when: "'go2rtc' in group_names" }
+    - { role: caddy, tags: caddy, when: "'proxy' in group_names" }
+
+- name: Update unattended machines every night
+  hosts: unattended
+  become: true
+  roles:
+    - { role: updates, tags: updates }
+
+- name: Apply the login user's dotfiles
+  hosts: dotfiles_hosts
+  roles:
+    - { role: dotfiles, tags: dotfiles }
+
+- name: Deploy restored Compose projects
+  hosts: compose_hosts
+  become: true
+  roles:
+    - { role: compose, tags: compose }
+
+- name: Back up restored storage
+  hosts: rclone_hosts
+  become: true
+  roles:
+    - { role: rclone, tags: rclone }

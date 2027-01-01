@@ -1,0 +1,41 @@
+- Home services:
+  - Pi-hole:
+      icon: pi-hole.png
+      href: https://pihole.{{HOMEPAGE_VAR_DOMAIN}}/admin/
+      siteMonitor: https://pihole.{{HOMEPAGE_VAR_DOMAIN}}/admin/
+      description: DNS & Ad Blocker
+      widget:
+        type: pihole
+        url: https://pihole.{{HOMEPAGE_VAR_DOMAIN}}
+        version: 6
+        key: '{{HOMEPAGE_VAR_PIHOLE_KEY}}'
+
+  - Grafana:
+      icon: grafana.png
+      href: https://grafana.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://grafana.{{HOMEPAGE_VAR_DOMAIN}}/api/health
+      description: DNS, Network & Pi Monitoring
+
+  - Status (Gatus):
+      icon: gatus.png
+      href: https://status.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://status.{{HOMEPAGE_VAR_DOMAIN}}/health
+      description: Service Uptime & Status Page
+
+  - Cameras:
+      icon: mdi-cctv
+      href: https://cams.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://cams.{{HOMEPAGE_VAR_DOMAIN}}/healthz
+      description: Live Camera Grid (go2rtc)
+
+  - NVR:
+      icon: mdi-video-box
+      href: https://nvr.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://nvr.{{HOMEPAGE_VAR_DOMAIN}}
+      description: NVR (Recordings & Settings)
+
+  - Stirling PDF:
+      icon: stirling-pdf.png
+      href: https://pdf.{{HOMEPAGE_VAR_DOMAIN}}
+      siteMonitor: https://pdf.{{HOMEPAGE_VAR_DOMAIN}}
+      description: PDF Tools

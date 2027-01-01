@@ -1,6 +1,0 @@
-# Defaults for fresh Linux machines. Existing hosts keep their own tool policy.
-agent_bootstrap_t3code: true
-agent_manage_t3code: "{{ agent_bootstrap_t3code }}"
-agent_extra_commands: "{{ ['t3'] if agent_bootstrap_t3code else [] }}"
-agent_install_claude_plugins: true
-agent_personal_tools: true

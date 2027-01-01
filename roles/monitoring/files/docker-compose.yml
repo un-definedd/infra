@@ -1,0 +1,102 @@
+# Deployed by roles/monitoring, which writes .env and
+# alertmanager/alertmanager.yml. Images are pinned: change a version here,
+# then run `ansible-playbook site.yml --tags monitoring`.
+name: internet-monitoring
+
+volumes:
+  prometheus_data: {}
+  grafana_data: {}
+  alertmanager_data: {}
+
+networks:
+  front-tier:
+    name: internet-monitoring-front-tier
+    driver: bridge
+  back-tier:
+    name: internet-monitoring-back-tier
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - ./prometheus/:/etc/prometheus/:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=90d'
+      - '--storage.tsdb.retention.size=5GB'
+    networks:
+      - back-tier
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    restart: unless-stopped
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - ./alertmanager/:/etc/alertmanager/:ro
+      - alertmanager_data:/alertmanager
+    networks:
+      - back-tier
+
+  grafana:
+    image: grafana/grafana:13.3.3
+    restart: unless-stopped
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning/:/etc/grafana/provisioning/:ro
+    ports:
+      # IPv4 only. The firewall role limits this to the home network.
+      - "0.0.0.0:3000:3000"
+    env_file: .env
+    networks:
+      - back-tier
+      - front-tier
+    depends_on:
+      - prometheus
+
+  ping:
+    image: prom/blackbox-exporter:v0.30.0
+    restart: unless-stopped
+    cap_add:
+      - NET_RAW
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - ./blackbox/config:/config:ro
+    command:
+      - '--config.file=/config/blackbox.yml'
+    extra_hosts:
+      - "dockerhost:host-gateway"
+    networks:
+      - back-tier
+
+  speedtest:
+    image: miguelndecarvalho/speedtest-exporter:v3.5.4
+    restart: unless-stopped
+    # The image's own check uses localhost, which tries IPv6 and always fails.
+    healthcheck:
+      test: [CMD, wget, -q, --tries=1, --spider, "http://127.0.0.1:9798/"]
+      timeout: 10s
+    networks:
+      - back-tier
+
+  nodeexp:
+    image: prom/node-exporter:v1.13.1
+    restart: unless-stopped
+    pid: host
+    volumes:
+      - /:/rootfs:ro,rslave
+      - /var/lib/node_exporter/textfile:/textfile:ro
+    command:
+      - '--path.rootfs=/rootfs'
+      - '--path.procfs=/rootfs/proc'
+      - '--path.sysfs=/rootfs/sys'
+      - '--collector.textfile.directory=/textfile'
+      - '--collector.systemd'
+    environment:
+      DBUS_SYSTEM_BUS_ADDRESS: unix:path=/rootfs/run/dbus/system_bus_socket
+    networks:
+      - back-tier

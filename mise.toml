@@ -1,14 +1,23 @@
 [tools]
 uv = "latest"
+"pipx:ansible-core" = "2.22"
+
+[env]
+ANSIBLE_VAULT_PASSWORD_FILE = "{{env.HOME}}/.config/home-server/secrets-key"
 
 [tasks.setup]
-description = "Verify repository tooling"
-run = "uv --version"
+description = "Install Ansible collections and the check that keeps secrets.yml encrypted"
+run = ["ansible-galaxy collection install -r requirements.yml -p .collections", "git config core.hooksPath .githooks"]
 
 [tasks.test]
-description = "Run isolated agent profile integration tests"
-run = "./ansible/tests/agents"
+description = "Check the playbooks, the alert rules and the dotfiles role"
+depends = ["test:*"]
 
-[tasks.audit]
-description = "Audit configured agent hosts without making changes"
-run = "./ansible/run agents audit"
+[tasks."test:home"]
+run = "./tests/home"
+
+[tasks."test:monitoring"]
+run = "./tests/monitoring"
+
+[tasks."test:dotfiles"]
+run = "./tests/dotfiles"

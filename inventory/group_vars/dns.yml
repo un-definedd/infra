@@ -1,0 +1,31 @@
+# Shared by every DNS machine, so a second one answers exactly like the first.
+firewall_rules:
+  - { port: "{{ ssh_port }}", proto: tcp, comment: ssh }
+  - { port: 53, proto: tcp, comment: dns, docker: true }
+  - { port: 53, proto: udp, comment: dns, docker: true }
+  - { port: 8019, proto: tcp, comment: pihole http }
+  - { port: 8020, proto: tcp, comment: pihole https }
+
+pihole_hosts:
+  - "{{ hostvars['server'].ansible_host }} internal.{{ home_domain }}"
+  - "{{ home_proxy_address }} {{ pihole_proxy_names | map('regex_replace', '$', '.' ~ home_domain) | join(' ') }}"
+pihole_proxy_names: [pihole, grafana, net, status, home, cams, nvr, pdf]
+# Each name becomes <name>.<home_domain> -> internal.<home_domain> (the home server).
+pihole_internal_names:
+  - jellyfin
+  - emby
+  - photos
+  - npm
+  - dozzle
+  - glances
+  - torrent
+  - sync
+  - vault
+  - portainer
+  - copyparty
+  - metrics
+  - cloudcmd
+  - ngx
+  - dockge
+  - auth
+  - notes

@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Add the blocklists and deny rules given as JSON on stdin to gravity.db.
+
+Never removes anything, so entries added in the web interface survive.
+Prints one line per change. With --check, writes nothing.
+"""
+
+import json
+import subprocess
+import sys
+
+DB = "/etc/pihole/gravity.db"
+check = "--check" in sys.argv
+wanted = json.load(sys.stdin)
+
+
+def sql(query):
+    cmd = ["pihole-FTL", "sqlite3", "-separator", "\t", DB, query]
+    return subprocess.run(
+        cmd, check=True, capture_output=True, text=True
+    ).stdout.splitlines()
+
+
+def quote(text):
+    return "'" + text.replace("'", "''") + "'"
+
+
+have = dict(row.split("\t") for row in sql("select address, enabled from adlist"))
+rules = set(sql("select domain from domainlist where type = 3"))
+statements = []
+for item in wanted["adlists"]:
+    enabled = str(int(item["enabled"]))
+    if item["url"] not in have:
+        statements.append(
+            f"insert into adlist (address, enabled) values ({quote(item['url'])}, {enabled})"
+        )
+    elif have[item["url"]] != enabled:
+        statements.append(
+            f"update adlist set enabled = {enabled} where address = {quote(item['url'])}"
+        )
+for rule in wanted["regex_deny"]:
+    if rule not in rules:
+        statements.append(
+            f"insert into domainlist (type, domain, enabled) values (3, {quote(rule)}, 1)"
+        )
+for statement in statements:
+    print(statement)
+    if not check:
+        sql(statement)

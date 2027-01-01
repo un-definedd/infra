@@ -1,5 +1,0 @@
-agent_dotfiles: "{{ lookup('ansible.builtin.env', 'HOME') }}/.dotfiles/home"
-agent_skill_manifest: "{{ lookup('ansible.builtin.file', agent_dotfiles ~ '/.chezmoidata/skills.yaml') | from_yaml }}"
-agent_skill_links:
-  claude: .claude/skills
-  antigravity: .gemini/config/skills

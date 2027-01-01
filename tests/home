@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+unset ANSIBLE_VAULT_PASSWORD_FILE
+cp site.yml patch.yml ansible.cfg "$tmp/"
+cp secrets.example.yml "$tmp/secrets.yml"
+ln -s "$PWD/inventory" "$PWD/roles" "$PWD/.collections" "$tmp/"
+cd "$tmp"
+ansible-playbook site.yml --syntax-check
+ansible-playbook patch.yml --syntax-check
+ansible-playbook site.yml --list-hosts >targets
+if grep -Ew 'laptop|server' targets; then exit 1; fi
+ansible-playbook site.yml --limit vps --list-hosts >targets
+test "$(grep -cw '^      vps' targets)" = 3 # metrics, updates and dotfiles only
+for role in gatus homepage stirling_pdf go2rtc updates dotfiles; do
+  ansible-playbook site.yml --tags "$role" --list-tasks | grep ' : ' >tasks
+  if grep -v "$role : " tasks; then exit 1; fi
+done
+echo 'Playbook checks passed'

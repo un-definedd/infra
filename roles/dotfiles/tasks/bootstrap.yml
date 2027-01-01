@@ -1,0 +1,80 @@
+- name: Wait for first-boot package installation and account setup
+  ansible.builtin.shell: |
+    if command -v cloud-init >/dev/null; then cloud-init status --wait; fi
+  changed_when: false
+  timeout: 900
+
+- name: Require a supported Linux architecture
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.system == 'Linux'
+      - ansible_facts.architecture in bootstrap_architectures
+    quiet: true
+
+- name: Create the user bin directory
+  ansible.builtin.file:
+    path: ~/.local/bin
+    state: directory
+
+- name: Look for mise on the login PATH
+  ansible.builtin.command: which mise
+  register: bootstrap_mise
+  check_mode: false
+  changed_when: false
+  failed_when: bootstrap_mise.rc not in [0, 1]
+
+- name: Install the newest mise when absent
+  when: bootstrap_mise.rc == 1 and not ansible_check_mode
+  block:
+    # This address redirects to the release, without the limits of the GitHub API.
+    - name: Find the newest mise release
+      ansible.builtin.uri:
+        url: https://github.com/jdx/mise/releases/latest
+        method: HEAD
+      register: bootstrap_mise_release
+
+    - name: Download mise and check it against the checksums of the release
+      ansible.builtin.get_url:
+        url: "{{ release }}/mise-{{ tag }}-linux-{{ bootstrap_arch }}"
+        checksum: "sha256:{{ release }}/SHASUMS256.txt"
+        dest: ~/.local/bin/mise
+        mode: '0755'
+        timeout: 120
+      vars:
+        tag: "{{ bootstrap_mise_release.url | basename }}"
+        release: "https://github.com/jdx/mise/releases/download/{{ tag }}"
+
+- name: Check for chezmoi
+  ansible.builtin.command: which chezmoi
+  register: chezmoi_found
+  check_mode: false
+  changed_when: false
+  failed_when: chezmoi_found.rc not in [0, 1]
+
+- name: Install chezmoi in the user's mise tools
+  ansible.builtin.command: mise install chezmoi@2.75.1
+  environment:
+    PATH: "{{ ansible_facts.env.HOME }}/.local/bin:{{ ansible_facts.env.PATH }}"
+  when: chezmoi_found.rc == 1
+
+- name: Locate the installed chezmoi executable
+  ansible.builtin.command: mise which --tool=chezmoi@2.75.1 chezmoi
+  environment:
+    PATH: "{{ ansible_facts.env.HOME }}/.local/bin:{{ ansible_facts.env.PATH }}"
+  register: chezmoi_binary
+  changed_when: false
+  when: chezmoi_found.rc == 1 and not ansible_check_mode
+
+- name: Link the installed chezmoi outside the managed mise configuration
+  ansible.builtin.file:
+    src: "{{ chezmoi_binary.stdout }}"
+    dest: ~/.local/bin/chezmoi
+    state: link
+  when: chezmoi_found.rc == 1 and not ansible_check_mode
+
+- name: Expose installed tools to noninteractive SSH and terminal sessions
+  ansible.builtin.lineinfile:
+    path: ~/.bashrc
+    insertbefore: BOF
+    create: true
+    line: 'export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"'

@@ -1,0 +1,64 @@
+- name: Create Homepage directories
+  ansible.builtin.file:
+    path: "{{ stacks_dir }}/homepage/config"
+    state: directory
+    mode: "0755"
+    owner: "1000"
+    group: "1000"
+
+- name: Copy Homepage compose file
+  ansible.builtin.copy:
+    src: "docker-compose.yml"
+    dest: "{{ stacks_dir }}/homepage/docker-compose.yml"
+    mode: "0644"
+
+- name: Write Homepage environment file
+  ansible.builtin.copy:
+    dest: "{{ stacks_dir }}/homepage/.env"
+    mode: "0600"
+    content: |
+      HOME_DOMAIN={{ home_domain }}
+      HOMEPAGE_VAR_PIHOLE_KEY={{ (pihole | default({})).password | default('') }}
+  no_log: true
+
+- name: Copy Homepage config
+  ansible.builtin.copy:
+    src: "config/"
+    dest: "{{ stacks_dir }}/homepage/config/"
+    owner: "1000"
+    group: "1000"
+    mode: preserve
+  register: homepage_config
+
+- name: Write the Homepage service list
+  ansible.builtin.copy:
+    dest: "{{ stacks_dir }}/homepage/config/services.yaml"
+    owner: "1000"
+    group: "1000"
+    mode: "0644"
+    content: |
+      {{ lookup('file', 'services/home.yaml') }}
+      {% if home_server_online %}
+
+      {{ lookup('file', 'services/server.yaml') }}
+      {% endif %}
+  register: homepage_service_list
+
+- name: Start Homepage
+  community.docker.docker_compose_v2:
+    project_src: "{{ stacks_dir }}/homepage"
+    remove_orphans: true
+    recreate: "{{ 'always' if homepage_config.changed or homepage_service_list.changed else 'auto' }}"
+  when: not ansible_check_mode
+
+- name: Wait for Homepage
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3002/
+    headers:
+      Host: "home.{{ home_domain }}"
+    status_code: [200]
+  register: homepage_ready
+  retries: 30
+  delay: 3
+  until: homepage_ready.status == 200
+  when: not ansible_check_mode

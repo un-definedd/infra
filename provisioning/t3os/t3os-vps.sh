@@ -23,7 +23,7 @@
 #   - Ubuntu's own kernel stays, unless you use --kernel
 #   - no "install completed" ping to the t3os project
 #   - no developer tools (Claude Code, Codex, gh, node, bun, uv, Go, Rust...) and no updater
-#     for them. They come from dotfiles through mise, with ansible/run agents
+#     for them. They come from dotfiles through mise, with ansible-playbook dotfiles.yml
 #   - private addresses get no special access on the internet interface
 set -Eeuo pipefail
 umask 022
@@ -37,14 +37,20 @@ SELF=/usr/local/sbin/t3os-vps
 
 say() { printf '\n==> %s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
-fail() { printf 'STOPPED: %s\n' "$*" >&2; exit 1; }
+fail() {
+  printf 'STOPPED: %s\n' "$*" >&2
+  exit 1
+}
 trap 'echo "STOPPED: line $LINENO failed: $BASH_COMMAND. Fix it and run this again." >&2' ERR
 
 # ------------------------------------------------------------ after the reboot
 
 status() {
   local text
-  [[ -d $STATE ]] || { echo "t3os is not installed."; return 1; }
+  [[ -d $STATE ]] || {
+    echo "t3os is not installed."
+    return 1
+  }
   text=$(sed -n 's/^  t3os: //p' /etc/issue 2>/dev/null || true)
   echo "First boot: ${text:-not started}"
   if [[ ! -e $STATE/done ]]; then
@@ -102,16 +108,34 @@ EOF
 user='' hostname='' stage='' kernel=0 yes=0 check=0 verify=0
 while (($#)); do
   case $1 in
-    status) status; exit ;;
-    finish) finish; exit ;;
-    --user) user=${2:?--user needs a name}; shift ;;
-    --hostname) hostname=${2:?--hostname needs a name}; shift ;;
+    status)
+      status
+      exit
+      ;;
+    finish)
+      finish
+      exit
+      ;;
+    --user)
+      user=${2:?--user needs a name}
+      shift
+      ;;
+    --hostname)
+      hostname=${2:?--hostname needs a name}
+      shift
+      ;;
     --kernel) kernel=1 ;;
     --yes) yes=1 ;;
     --check) check=1 ;;
     --verify-release) verify=1 ;;
-    --stage) stage=${2:?--stage needs a folder}; shift ;;
-    -h | --help) sed -n '2,/^set -E/{/^set -E/d;s/^# \{0,1\}//;p}' "$0"; exit ;;
+    --stage)
+      stage=${2:?--stage needs a folder}
+      shift
+      ;;
+    -h | --help)
+      sed -n '2,/^set -E/{/^set -E/d;s/^# \{0,1\}//;p}' "$0"
+      exit
+      ;;
     *) fail "unknown option $1. See --help" ;;
   esac
   shift
@@ -124,7 +148,10 @@ detect_network() {
   # With socket activation, the port can also come from ssh.socket.
   mapfile -t -O "${#ports[@]}" ports < <(systemctl show -p Listen --value ssh.socket 2>/dev/null | { grep -oE ':[0-9]+ ' || true; } | tr -d ': ' | sort -un)
   mapfile -t ports < <(printf '%s\n' 22 "${ports[@]}" | grep -E '^[0-9]+$' | sort -un)
-  mapfile -t uplinks < <({ ip -o route show default; ip -6 -o route show default; } 2>/dev/null |
+  mapfile -t uplinks < <({
+    ip -o route show default
+    ip -6 -o route show default
+  } 2>/dev/null |
     { grep -oP '\bdev \K[a-zA-Z0-9_.-]+' || true; } | sort -u)
   ((${#uplinks[@]})) || fail "there is no default route, so the internet interface is unknown"
 }
@@ -150,7 +177,10 @@ prepare_release() {
   edit "$root/etc/ssh/sshd_config.d/00-t3os.conf" 'HostKey ' '/^HostKey /d; /^# The build.s host key/d'
   # A provider can pause a VM for longer than 30 s. The watchdog would then reset it.
   edit "$root/etc/systemd/system.conf.d/90-t3os.conf" 'RuntimeWatchdogSec' '/WatchdogSec/d; /^# Reboot the box/d'
-  edit "$root/etc/t3os/firewall.nft" 'elements = { 22 } }' "s/elements = { 22 } }/elements = { $(IFS=,; echo "${ports[*]}") } }/"
+  edit "$root/etc/t3os/firewall.nft" 'elements = { 22 } }' "s/elements = { 22 } }/elements = { $(
+    IFS=,
+    echo "${ports[*]}"
+  ) } }/"
   # Strangers can share the provider's network, also with private addresses. Containers and a
   # separate private interface keep their access.
   local wan
@@ -211,11 +241,15 @@ own_tools() {
   cat >"$t/stick/claude-mcp.py" <<'EOF'
 import json, os
 from pathlib import Path
+
 path = Path.home() / ".claude.json"
 data = json.loads(path.read_text()) if path.exists() else {}
 data.setdefault("mcpServers", {})["desktop"] = {
-    "type": "stdio", "command": "/usr/bin/python3",
-    "args": ["/usr/local/lib/t3os/desktop_mcp.py"], "env": {}}
+    "type": "stdio",
+    "command": "/usr/bin/python3",
+    "args": ["/usr/local/lib/t3os/desktop_mcp.py"],
+    "env": {},
+}
 new = path.with_name(".claude.json.t3os")
 with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
     json.dump(data, file, indent=2)
@@ -234,8 +268,8 @@ if ((verify)); then
   grep -Fq 'iifname != { "eth0", "ens3" } ip6 saddr @private6 accept' "$root/etc/t3os/firewall.nft"
   # Nothing that still runs may install or update a developer tool.
   if grep -rnE 'update-agents\.timer|cli\.github\.com' "$root/etc" "$root/usr/local/sbin" ||
-     grep -nE '^ *(add_github_source|.*rust_packages)' "$root/usr/local/sbin/"* ||
-     grep -nE 'claude mcp' "$t/stick/desktop.sh"; then
+    grep -nE '^ *(add_github_source|.*rust_packages)' "$root/usr/local/sbin/"* ||
+    grep -nE 'claude mcp' "$t/stick/desktop.sh"; then
     fail "a developer tool is still part of the release"
   fi
   (
@@ -254,12 +288,13 @@ if ((verify)); then
   grep -q desktop_mcp.py "$work/.claude.json"
   python3 - "$t/bin/t3os-doctor" <<'EOF'
 import ast, sys
+
 ast.parse(open(sys.argv[1]).read())
 EOF
   grep -Fq 'This is a rented server' "$root/etc/t3os/AGENTS.md"
   grep -Fq '|| update-grub' "$root/usr/local/sbin/t3os-firstboot"
   if grep -Eq '^HostKey ' "$root/etc/ssh/sshd_config.d/00-t3os.conf" ||
-     grep -q WatchdogSec "$root/etc/systemd/system.conf.d/90-t3os.conf"; then
+    grep -q WatchdogSec "$root/etc/systemd/system.conf.d/90-t3os.conf"; then
     fail "VPS-specific settings did not apply"
   fi
   if ((kernel == 0)); then
@@ -294,7 +329,10 @@ if [[ -n $stage ]]; then
   echo "Wrote t3os $VERSION with the changes for this server to $stage. Nothing was installed."
   exit 0
 fi
-[[ ! -e $STATE/done ]] || { status; fail "t3os is already installed here"; }
+[[ ! -e $STATE/done ]] || {
+  status
+  fail "t3os is already installed here"
+}
 
 user=${user:-${SUDO_USER:-}}
 [[ -n $user && $user != root ]] || fail "name the user that agents run as, for example: --user dev"
@@ -332,7 +370,10 @@ if [[ -z $(swapon --show --noheadings) && $(findmnt -no FSTYPE /) == @(ext4|xfs)
 fi
 
 open=$(ss -Hltun | awk '$5 !~ /^(127\.|\[::1\])/ { n = split($5, a, ":"); print $1 "/" a[n] }' | sort -u |
-  grep -vE "^tcp/($(IFS='|'; echo "${ports[*]}"))\$|^udp/(68|546|5353|41641)\$" | paste -sd' ' || true)
+  grep -vE "^tcp/($(
+    IFS='|'
+    echo "${ports[*]}"
+  ))\$|^udp/(68|546|5353|41641)\$" | paste -sd' ' || true)
 
 cat <<EOF
 
@@ -341,7 +382,7 @@ t3os $VERSION on this server
   Host name:         $hostname
   SSH:               keys only, port ${ports[*]}
   Firewall:          the internet reaches only SSH and Tailscale. ufw is turned off
-  Developer tools:   none. Install them with ansible/run agents afterwards
+  Developer tools:   none. Install them with ansible-playbook dotfiles.yml afterwards
   Swap:              $( ((swap > 0)) && echo "a new $swap GB file" || echo "stays as it is")
   Kernel:            $( ((kernel)) && echo "Linux 7.3 from Ubuntu 26.10" || echo "Ubuntu's own")
   Memory and disk:   $ram GB RAM, $free of $disk GB free
@@ -354,7 +395,10 @@ What you should know:
 EOF
 [[ -z $open ]] || printf '  - These open ports will be closed to the internet: %s\n' "$open"
 echo
-((check == 0)) || { echo "Only checked. Nothing was changed."; exit 0; }
+((check == 0)) || {
+  echo "Only checked. Nothing was changed."
+  exit 0
+}
 if ((yes == 0)); then
   { read -rp "Type yes to install: " answer </dev/tty; } 2>/dev/null || fail "there is no terminal to ask you. Use --yes"
   [[ $answer == yes ]] || fail "you did not type yes. Nothing was changed"
@@ -434,7 +478,7 @@ if [[ ! -e $STATE/history.jsonl ]]; then
   printf '{"time":"%s","kind":"install","version":"%s","stage":"alpha","commit":"%s","modified":true,"build":"%s","by":"t3os-vps"}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$VERSION" "$commit" "$build" >"$STATE/history.jsonl"
 fi
-touch "$STATE/storage.done" # its storage step needs the disk layout of the installer
+touch "$STATE/storage.done"                                 # its storage step needs the disk layout of the installer
 touch "$STATE"/{claude,codex,tools}.done "$STATE/tools.log" # dotfiles and mise own these
 
 cat >/etc/systemd/system/t3os-vps-finish.service <<EOF
@@ -466,7 +510,10 @@ systemctl daemon-reload
 systemctl enable t3os-firewall.service
 systemctl restart t3os-firewall.service
 if command -v ufw >/dev/null; then ufw --force disable; fi
-sshd -t || { rm -f /etc/ssh/sshd_config.d/00-t3os.conf; fail "sshd refuses the new settings. They were removed"; }
+sshd -t || {
+  rm -f /etc/ssh/sshd_config.d/00-t3os.conf
+  fail "sshd refuses the new settings. They were removed"
+}
 systemctl try-reload-or-restart ssh.service || true
 
 # wifi and hw-watchdog-load stay off. They are for PCs.
@@ -483,6 +530,9 @@ cat <<EOF
 It runs in the background, so you can disconnect at any time. After the reboot:
   ssh $user@<this server>
   sudo t3os-vps status
-Then install the developer tools from your own computer. See provisioning/t3os/README.md
+Then install the developer tools from your own computer. Run ansible-playbook site.yml --limit vps
 EOF
-[[ ! -t 1 ]] || { echo "Following the log. Ctrl+C stops only this view."; exec journalctl -n 0 -o cat -fu t3os-firstboot.service; }
+[[ ! -t 1 ]] || {
+  echo "Following the log. Ctrl+C stops only this view."
+  exec journalctl -n 0 -o cat -fu t3os-firstboot.service
+}

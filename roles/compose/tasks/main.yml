@@ -1,0 +1,13 @@
+- name: Require an existing project directory and explicit selection
+  ansible.builtin.assert:
+    that:
+      - compose_root is defined and compose_root is match('^/')
+      - compose_projects is defined
+      - compose_projects is sequence and compose_projects is not string
+      - compose_projects | length > 0
+
+- name: Deploy selected Compose projects
+  ansible.builtin.include_tasks: project.yml
+  loop: "{{ compose_projects }}"
+  loop_control:
+    loop_var: project

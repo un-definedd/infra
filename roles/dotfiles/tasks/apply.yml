@@ -1,0 +1,13 @@
+- name: Select the profile
+  ansible.builtin.command:
+    argv: [chezmoi, init, --prompt, --source, "{{ ansible_facts.user_dir }}/.dotfiles", --promptChoice, "Profile={{ dotfiles_profile }}"]
+  changed_when: false
+
+- name: Look for pending changes
+  ansible.builtin.command: chezmoi status
+  register: dotfiles_status
+  changed_when: false
+
+- name: Apply the dotfiles
+  ansible.builtin.command: chezmoi apply --no-tty --force
+  changed_when: dotfiles_status.stdout != ''

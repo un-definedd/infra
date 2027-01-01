@@ -1,0 +1,110 @@
+# Gatus status page & uptime monitor configuration (managed via Ansible).
+# Edit endpoints here and run `ansible-playbook site.yml --tags gatus` to apply.
+
+ui:
+  title: Homelab Status
+  header: Homelab Status
+  default-sort-by: group
+
+storage:
+  type: sqlite
+  path: /data/data.db
+
+# The ${...} values come from .env, which Ansible writes.
+# Alertmanager already sends Telegram alerts for Pi-hole/DNS/Router/HTTPS;
+# flip `enabled: true` on any endpoint below if you also want Gatus to alert.
+alerting:
+  telegram:
+    token: "${TELEGRAM_BOT_TOKEN}"
+    id: "${TELEGRAM_CHAT_ID}"
+    default-alert:
+      enabled: false
+      failure-threshold: 3
+      success-threshold: 2
+      send-on-resolved: true
+
+endpoints:
+  # --- Home services ---
+  - name: Pi-hole
+    group: Home services
+    url: https://pihole.${HOME_DOMAIN}/admin/
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 336h"
+
+  - name: Grafana
+    group: Home services
+    url: https://grafana.${HOME_DOMAIN}/api/health
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 336h"
+
+  - name: Homepage
+    group: Home services
+    url: https://home.${HOME_DOMAIN}/
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 336h"
+
+  - name: Stirling PDF
+    group: Home services
+    url: https://pdf.${HOME_DOMAIN}/
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 336h"
+
+  - name: Cameras (go2rtc)
+    group: Home services
+    url: https://cams.${HOME_DOMAIN}/healthz
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 336h"
+
+  - name: Pi-hole DNS
+    group: Home services
+    url: ${HOME_DNS_ADDRESS}
+    interval: 60s
+    dns:
+      query-name: example.com
+      query-type: A
+    conditions:
+      - "[DNS_RCODE] == NOERROR"
+
+  # --- Network ---
+  - name: Router
+    group: Network
+    url: icmp://192.168.1.1
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+
+  - name: NVR
+    group: Network
+    url: icmp://${NVR_ADDRESS}
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+
+  - name: Internet (Cloudflare)
+    group: Network
+    url: https://1.1.1.1
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+
+  # --- Home Server ---
+  - name: Home Server
+    group: Home Server
+    url: icmp://${HOME_SERVER_ADDRESS}
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+    alerts:
+      # Flip to true once the home server is back online.
+      - type: telegram
+        enabled: false

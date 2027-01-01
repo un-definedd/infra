@@ -1,0 +1,6 @@
+- targets: ["nodeexp:9100"]
+  labels: {instance: {{ inventory_hostname }}}
+{% for peer in monitoring_peers.results %}
+- targets: ["{{ peer.stdout }}:9100"]
+  labels: {instance: {{ peer.item }}}
+{% endfor %}

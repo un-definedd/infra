@@ -1,0 +1,4 @@
+caddy_domain: "{{ home_domain }}"
+# Each site is <name>.<caddy_domain>. home: where / redirects to, optional.
+caddy_sites: []
+cloudflare: {}

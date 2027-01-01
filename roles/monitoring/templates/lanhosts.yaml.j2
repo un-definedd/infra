@@ -1,0 +1,5 @@
+# <ip>;<name shown in Grafana>
+- targets:
+    - 192.168.1.1;Router (Gateway)
+    - {{ nvr.address }};NVR (CCTV)
+    - {{ hostvars['server'].ansible_host }};Home Server

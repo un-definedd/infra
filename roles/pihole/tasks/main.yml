@@ -1,0 +1,106 @@
+- name: See whether Pi-hole is installed
+  ansible.builtin.stat:
+    path: /usr/bin/pihole-FTL
+  register: pihole_ftl
+
+- name: Install Pi-hole
+  when: not pihole_ftl.stat.exists
+  block:
+    - name: Download the installer
+      ansible.builtin.get_url:
+        url: https://install.pi-hole.net
+        dest: /root/pihole-install.sh
+        mode: "0700"
+
+    - name: Create the config directory
+      ansible.builtin.file:
+        path: /etc/pihole
+        state: directory
+        mode: "0755"
+
+    # The installer refuses to run unattended without an upstream already set.
+    - name: Seed the upstream resolver
+      ansible.builtin.copy:
+        dest: /etc/pihole/pihole.toml
+        mode: "0644"
+        force: false
+        content: |
+          [dns]
+          upstreams = ["127.0.0.1#5335"]
+
+    - name: Run the installer
+      ansible.builtin.command: bash /root/pihole-install.sh --unattended
+      args:
+        creates: /usr/bin/pihole-FTL
+
+# A preview cannot run helpers that an earlier run has not installed.
+- name: See whether the helper scripts are installed
+  ansible.builtin.stat:
+    path: /usr/local/sbin/pihole-apply-lists
+  register: pihole_helpers
+
+- name: Install the helper scripts
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /usr/local/sbin/{{ item }}
+    mode: "0755"
+  loop: [pihole-apply-settings, pihole-apply-lists]
+
+- name: Apply settings
+  ansible.builtin.command:
+    cmd: /usr/local/sbin/pihole-apply-settings {{ '--check' if ansible_check_mode else '' }}
+    stdin: "{{ pihole_settings | to_json }}"
+  register: pihole_settings_result
+  changed_when: pihole_settings_result.stdout | length > 0
+  check_mode: false
+  when: pihole_helpers.stat.exists or not ansible_check_mode
+  notify: Restart Pi-hole
+
+- name: Apply blocklists and deny rules
+  ansible.builtin.command:
+    cmd: /usr/local/sbin/pihole-apply-lists {{ '--check' if ansible_check_mode else '' }}
+    stdin: "{{ {'adlists': pihole_adlists, 'regex_deny': pihole_regex_deny} | to_json }}"
+  register: pihole_lists_result
+  changed_when: pihole_lists_result.stdout | length > 0
+  check_mode: false
+  when: pihole_helpers.stat.exists or not ansible_check_mode
+  notify: Rebuild gravity
+
+- name: Apply Pi-hole changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Manage the admin password
+  when: (pihole.password | default('')) | length > 0 and not ansible_check_mode
+  block:
+    - name: See whether the password already matches
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8019/api/auth
+        method: POST
+        body_format: json
+        body: { password: "{{ pihole.password }}" }
+        status_code: [200, 401]
+      register: pihole_auth
+      retries: 5
+      delay: 2
+      until: pihole_auth.status in [200, 401]
+      no_log: true
+
+    - name: Set the password
+      ansible.builtin.command:
+        argv: [pihole, setpassword, "{{ pihole.password }}"]
+      when: pihole_auth.status == 401
+      changed_when: true
+      no_log: true
+
+- name: Check that Pi-hole resolves names
+  ansible.builtin.command: dig @127.0.0.1 example.com +short +time=3 +tries=1
+  register: pihole_dig
+  retries: 10
+  delay: 2
+  until: pihole_dig.rc == 0 and pihole_dig.stdout | length > 0
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Keep Pi-hole updated
+  ansible.builtin.import_tasks: update.yml
+  when: "'unattended' in group_names"

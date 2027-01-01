@@ -1,0 +1,10 @@
+[Unit]
+Description=Update dotfiles and developer tools every night
+
+[Timer]
+OnCalendar={{ dotfiles_schedule }}
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

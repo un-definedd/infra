@@ -1,8 +1,0 @@
-#!/bin/sh
-set -eu
-failed=1
-if [ "$SERVICE_RESULT" = success ]; then failed=0; fi
-file=$(mktemp "$1/.audit-status.XXXXXX")
-printf 'agent_collector_failed %s\n' "$failed" > "$file"
-chmod 644 "$file"
-mv -f "$file" "$1/agent_collector.prom"

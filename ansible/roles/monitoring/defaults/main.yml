@@ -1,4 +1,0 @@
-grafana: {}
-telegram: {}
-agent_audit_enabled: true
-agent_audit_targets: []

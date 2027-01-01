@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""Make pihole.toml match the settings given as JSON on stdin.
+
+Only values that differ are written, through `pihole-FTL --config`, so Pi-hole
+validates them. Prints one line per difference. With --check, writes nothing.
+"""
+
+import json
+import subprocess
+import sys
+import tomllib
+
+check = "--check" in sys.argv
+wanted = json.load(sys.stdin)
+with open("/etc/pihole/pihole.toml", "rb") as f:
+    current = tomllib.load(f)
+
+for key, value in wanted.items():
+    have = current
+    for part in key.split("."):
+        have = have.get(part) if isinstance(have, dict) else None
+    if have == value:
+        continue
+    print(f"{key}: {json.dumps(have)} -> {json.dumps(value)}")
+    if not check:
+        arg = value if isinstance(value, str) else json.dumps(value)
+        subprocess.run(
+            ["pihole-FTL", "--config", key, arg], check=True, stdout=subprocess.DEVNULL
+        )

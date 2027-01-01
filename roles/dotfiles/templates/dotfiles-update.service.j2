@@ -1,0 +1,14 @@
+[Unit]
+Description=Update dotfiles and developer tools
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User={{ ansible_facts.user_id }}
+WorkingDirectory={{ ansible_facts.user_dir }}
+Environment=PATH={{ dotfiles_path }}:/usr/local/bin:/usr/bin:/bin
+ExecStart={{ ansible_facts.user_dir }}/.local/bin/mise self-update --yes
+ExecStart=/usr/bin/env chezmoi update --init --force --no-tty
+ExecStart={{ ansible_facts.user_dir }}/.local/bin/mise upgrade --yes
+TimeoutStartSec=1h

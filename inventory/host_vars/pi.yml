@@ -1,0 +1,13 @@
+# Raspberry Pi 5, Debian 13. DNS for the whole house, plus monitoring.
+ssh_port: 2222
+# Key login confirmed on 2026-12-22.
+ssh_password_authentication: false
+
+# Open-to-anyone rules that existed before this playbook.
+firewall_legacy_rules:
+  - { port: 2222, proto: tcp }
+  - { port: 53, proto: tcp }
+  - { port: 53, proto: udp }
+  - { port: 8019, proto: tcp }
+  - { port: 8020, proto: tcp }
+  - { port: 3000, proto: any }

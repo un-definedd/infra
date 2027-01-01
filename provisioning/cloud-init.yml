@@ -1,0 +1,14 @@
+#cloud-config
+users:
+  - default
+  - name: dev
+    lock_passwd: true
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    ssh_authorized_keys:
+      - REPLACE_WITH_YOUR_OPENSSH_PUBLIC_KEY
+
+package_update: true
+packages: [python3, git, ca-certificates, curl, jq, unzip, tar, gzip, xz-utils, dbus-user-session]
+runcmd:
+  - [loginctl, enable-linger, dev]
