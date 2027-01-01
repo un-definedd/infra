@@ -26,7 +26,7 @@ ansible-playbook patch.yml --limit pi                 # update now, reboot if ne
 mise run test
 ```
 
-Machines under `unattended` install system updates every night. Those under `dotfiles_hosts`
+Machines under `unattended` install system (and Pi-hole) updates every night. Those under `dotfiles_hosts`
 also update dotfiles and mise tools. The Pi watches itself and `monitored_hosts`, and sends
 problems to Telegram. Healthchecks.io warns if the Pi itself goes silent.
 

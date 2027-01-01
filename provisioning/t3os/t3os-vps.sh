@@ -23,7 +23,7 @@
 #   - Ubuntu's own kernel stays, unless you use --kernel
 #   - no "install completed" ping to the t3os project
 #   - no developer tools (Claude Code, Codex, gh, node, bun, uv, Go, Rust...) and no updater
-#     for them. They come from dotfiles through mise, with ansible-playbook dotfiles.yml
+#     for them. They come from dotfiles through mise, with ansible-playbook site.yml
 #   - private addresses get no special access on the internet interface
 set -Eeuo pipefail
 umask 022
@@ -382,7 +382,7 @@ t3os $VERSION on this server
   Host name:         $hostname
   SSH:               keys only, port ${ports[*]}
   Firewall:          the internet reaches only SSH and Tailscale. ufw is turned off
-  Developer tools:   none. Install them with ansible-playbook dotfiles.yml afterwards
+  Developer tools:   none. Install them with ansible-playbook site.yml afterwards
   Swap:              $( ((swap > 0)) && echo "a new $swap GB file" || echo "stays as it is")
   Kernel:            $( ((kernel)) && echo "Linux 7.3 from Ubuntu 26.10" || echo "Ubuntu's own")
   Memory and disk:   $ram GB RAM, $free of $disk GB free

@@ -10,7 +10,7 @@
   ignorePaths: ["roles/compose/**"], // the offline home server
   packageRules: [
     { matchUpdateTypes: ["minor", "patch", "digest"], groupName: "small updates", automerge: true },
-    // GitHub's registry has no release dates, so the wait would never end.
-    { matchPackageNames: ["ghcr.io/**"], minimumReleaseAge: null },
+    // GitHub's registry has no release dates, so these cannot wait: you merge them.
+    { matchPackageNames: ["ghcr.io/**"], minimumReleaseAge: null, groupName: null, automerge: false },
   ],
 }

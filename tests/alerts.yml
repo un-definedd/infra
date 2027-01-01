@@ -7,8 +7,9 @@ tests:
       - { series: 'node_systemd_unit_state{instance="vps",name="system-update.service",state="failed"}', values: "0x4 1x20" }
       - { series: 'node_systemd_unit_state{instance="pi",name="caddy.service",state="failed"}', values: "0x30" }
       - { series: 'node_systemd_unit_state{instance="vps",name="fail2ban.service",state="active"}', values: "0x30" }
-      - { series: 'up{instance="vps",job="node"}', values: "0x30" }
-      - { series: 'up{instance="pi",job="node"}', values: "1x30" }
+      - { series: 'up{instance="vps",job="node"}', values: "1x30" }
+      - { series: 'up{instance="pi",job="node"}', values: "0x30" }
+      - { series: 'node_systemd_unit_state{instance="pi",name="ufw.service",state="active"}', values: "1x5 stale" }
     alert_rule_test:
       - alertname: Watchdog
         eval_time: 0m
@@ -33,7 +34,40 @@ tests:
       - alertname: ServiceDown
         eval_time: 10m
         exp_alerts:
-          - exp_labels: { severity: warning, instance: vps, job: node }
+          - exp_labels: { severity: warning, instance: pi, job: node }
             exp_annotations:
-              summary: "vps is not reporting metrics"
+              summary: "pi is not reporting metrics"
               description: "Prometheus cannot reach its node exporter. The machine or its network may be down."
+
+  # A disabled service vanishes from the metrics instead of reporting 0.
+  - interval: 1m
+    input_series:
+      - { series: 'node_systemd_unit_state{instance="pi",name="ufw.service",state="active"}', values: "1x5 stale" }
+      - { series: 'up{instance="pi",job="node"}', values: "1x30" }
+      - { series: 'alertmanager_notifications_failed_total{integration="telegram"}', values: "0x5 1x25" }
+    alert_rule_test:
+      - { alertname: ProtectionDown, eval_time: 4m, exp_alerts: [] }
+      - alertname: ProtectionDown
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: pi, name: ufw.service, state: active }
+            exp_annotations:
+              summary: "pi: ufw.service is not running"
+              description: "The machine may be exposed. Check: systemctl status ufw.service"
+      # Telegram is broken, so the heartbeat stops and Healthchecks.io warns.
+      - { alertname: Watchdog, eval_time: 15m, exp_alerts: [] }
+
+  # pi runs every night, vps was disabled after the first, new has not run yet.
+  - interval: 1h
+    input_series:
+      - { series: 'node_systemd_timer_last_trigger_seconds{instance="pi",name="system-update.timer"}', values: "0x23 86400x23 172800x23 259200x23" }
+      - { series: 'node_systemd_timer_last_trigger_seconds{instance="vps",name="system-update.timer"}', values: "0x10 stale" }
+      - { series: 'node_systemd_timer_last_trigger_seconds{instance="new",name="system-update.timer"}', values: "_x72 0x10 295200x12" }
+    alert_rule_test:
+      - alertname: UpdatesNotRunning
+        eval_time: 90h
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: vps, name: system-update.timer }
+            exp_annotations:
+              summary: "vps: system-update.timer has stopped running"
+              description: "It missed at least two nights. Check: systemctl status system-update.timer"

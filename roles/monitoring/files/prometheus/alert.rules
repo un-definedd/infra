@@ -75,8 +75,21 @@ groups:
       summary: "{{ $labels.instance }}: {{ $labels.name }} failed"
       description: "Check: journalctl -u {{ $labels.name }} -n 50"
 
+  # Looks back a week, because a disabled timer vanishes from the metrics. Waiting
+  # a day keeps new machines quiet until their first night.
+  - alert: UpdatesNotRunning
+    expr: time() - last_over_time(node_systemd_timer_last_trigger_seconds{name=~"(system|pihole|dotfiles)-update.timer"}[7d]) > 25 * 3600
+    for: 1d
+    labels: {severity: warning}
+    annotations:
+      summary: "{{ $labels.instance }}: {{ $labels.name }} has stopped running"
+      description: "It missed at least two nights. Check: systemctl status {{ $labels.name }}"
+
   - alert: ProtectionDown
-    expr: node_systemd_unit_state{name=~"fail2ban.service|t3os-firewall.service|ufw.service", state="active"} == 0
+    expr: |
+      last_over_time(node_systemd_unit_state{name=~"fail2ban.service|t3os-firewall.service|ufw.service", state="active"}[7d])
+        unless node_systemd_unit_state{state="active"} == 1
+        and on(instance) up{job="node"} == 1
     for: 5m
     labels: {severity: critical}
     annotations:
@@ -158,9 +171,9 @@ groups:
 - name: notifications
   rules:
   # Always firing. It keeps Healthchecks.io quiet: when it stops, the Pi, its
-  # internet or this stack is down, and Healthchecks.io sends the warning.
+  # internet, this stack or the Telegram bot is broken, and Healthchecks.io warns.
   - alert: Watchdog
-    expr: vector(1)
+    expr: vector(1) unless on() sum(increase(alertmanager_notifications_failed_total{integration="telegram"}[30m])) > 0
     labels: {severity: none}
     annotations:
       summary: "Alerting works"
