@@ -1,7 +1,7 @@
 # Reached externally via Caddy at https://pdf.<home_domain>.
 services:
   stirling-pdf:
-    image: stirlingtools/stirling-pdf:3.6.2
+    image: stirlingtools/stirling-pdf:3.6.3
     container_name: stirling-pdf
     restart: unless-stopped
     # OCR would use every core. This leaves two for DNS.

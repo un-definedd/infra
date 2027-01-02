@@ -1,6 +1,6 @@
 [tools]
 uv = "latest"
-"pipx:ansible-core" = "2.22"
+"pipx:ansible-core" = "2.22.1"
 
 [env]
 ANSIBLE_VAULT_PASSWORD_FILE = "{{env.HOME}}/.config/home-server/secrets-key"
