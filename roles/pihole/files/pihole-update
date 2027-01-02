@@ -9,7 +9,8 @@ if [[ "$status" == *"update available"* ]]; then
   exit 1
 fi
 for _ in {1..20}; do
-  [[ -z "$(dig @127.0.0.1 example.com +short +time=3 +tries=1)" ]] || exit 0
+  # dig prints its errors as well, so look for an address.
+  if dig @127.0.0.1 example.com A +short +time=3 +tries=1 | grep -qE '^[0-9.]+$'; then exit 0; fi
   sleep 3
 done
 echo "Pi-hole does not answer after updating" >&2

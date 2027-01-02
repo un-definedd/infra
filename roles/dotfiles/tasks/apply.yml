@@ -1,6 +1,6 @@
 - name: Select the profile
   ansible.builtin.command:
-    argv: [chezmoi, init, --prompt, --source, "{{ ansible_facts.user_dir }}/.dotfiles", --promptChoice, "Profile={{ dotfiles_profile }}"]
+    argv: [chezmoi, init, --prompt, --source, "{{ ansible_facts.env.HOME }}/.dotfiles", --promptChoice, "Profile={{ dotfiles_profile }}"]
   changed_when: false
 
 - name: Look for pending changes

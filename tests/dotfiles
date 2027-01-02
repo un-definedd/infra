@@ -6,6 +6,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp"/{repo,home,bin}
 cp -r "$source_dir"/{.chezmoiroot,home} "$tmp/repo/"
+echo fixture >"$tmp/repo/home/dot_from-fixture"
+sed -i '$a !.from-fixture' "$tmp/repo/home/.chezmoiignore"
 git -C "$tmp/repo" init -q -b main
 git -C "$tmp/repo" add .
 git -C "$tmp/repo" -c user.name=test -c user.email=test@example.org commit -qm fixture
@@ -33,6 +35,7 @@ play() {
 }
 play
 test -f "$HOME/.codex/config.toml"
+test -f "$HOME/.from-fixture" # from the copy, not this laptop's own ~/.dotfiles
 test ! -e "$HOME/.config/hypr"
 play | tee "$tmp/second"
 grep -q 'changed=0' "$tmp/second"

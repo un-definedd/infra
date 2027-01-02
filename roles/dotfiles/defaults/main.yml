@@ -4,6 +4,6 @@ bootstrap_architectures:
 bootstrap_arch: "{{ bootstrap_architectures[ansible_facts.architecture] }}"
 dotfiles_repo: https://github.com/un-definedd/.dotfiles.git
 dotfiles_version: main
-dotfiles_path: "{{ ansible_facts.user_dir }}/.local/share/mise/shims:{{ ansible_facts.user_dir }}/.local/bin"
+dotfiles_path: "{{ ansible_facts.env.HOME }}/.local/share/mise/shims:{{ ansible_facts.env.HOME }}/.local/bin"
 # After system updates, so the two never compete.
 dotfiles_schedule: "*-*-* 05:00:00 Asia/Kolkata"

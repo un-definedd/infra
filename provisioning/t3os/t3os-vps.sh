@@ -131,13 +131,12 @@ EOF
     XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
     PATH="$shim:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
     bash "$SRC/stick/desktop.sh" localhost
-  # Only when the install got a Tailscale key. Without a connection SSH stays as it is.
+  # Only when the install got a Tailscale key. t3os keeps trying to join, so wait for
+  # as long as that takes. Until then SSH stays open, or you could not get in.
   if [[ -e $STATE/close-ssh ]]; then
-    for _ in $(seq 24); do
-      ! on_tailnet || break
-      sleep 5
-    done
-    if on_tailnet; then close_ssh; else warn "Tailscale did not connect, so SSH stays open to the internet"; fi
+    on_tailnet || echo "t3os-vps: waiting for Tailscale before closing SSH to the internet"
+    until on_tailnet; do sleep 10; done
+    close_ssh
     rm "$STATE/close-ssh"
   fi
   touch "$STATE/vps-finished"
@@ -594,7 +593,7 @@ systemctl enable t3os-firewall.service
 systemctl restart t3os-firewall.service
 if command -v ufw >/dev/null; then ufw --force disable; fi
 sshd -t || {
-  rm -f /etc/ssh/sshd_config.d/00-t3os.conf
+  rm -f /etc/ssh/sshd_config.d/00-{t3os,local-hardening}.conf
   fail "sshd refuses the new settings. They were removed"
 }
 systemctl try-reload-or-restart ssh.service || true

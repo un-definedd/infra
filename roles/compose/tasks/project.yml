@@ -27,3 +27,4 @@
     project_src: "{{ compose_root }}/{{ project }}"
     state: present
     recreate: "{{ 'always' if proxy_routes.changed else 'auto' }}"
+  when: not ansible_check_mode
