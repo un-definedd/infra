@@ -23,12 +23,6 @@
   roles:
     - { role: tailscale, tags: tailscale }
 
-- name: Report metrics to the Pi
-  hosts: monitored_hosts
-  become: true
-  roles:
-    - { role: node_exporter, tags: monitoring }
-
 - name: Deploy containers
   hosts: docker_hosts
   vars_files: [secrets.yml]
@@ -41,6 +35,21 @@
     - { role: stirling_pdf, tags: stirling_pdf, when: "'stirling_pdf' in group_names" }
     - { role: go2rtc, tags: go2rtc, when: "'go2rtc' in group_names" }
     - { role: caddy, tags: caddy, when: "'proxy' in group_names" }
+  post_tasks:
+    # Each new version leaves the old image behind, and the Pi's SD card is small.
+    - name: Remove images that no container uses
+      community.docker.docker_prune:
+        images: true
+        images_filters: {dangling: false}
+      when: not ansible_check_mode
+      tags: always
+
+# After Docker, because the Pi reports on Docker's network.
+- name: Report metrics to Prometheus
+  hosts: monitoring:monitored_hosts
+  become: true
+  roles:
+    - { role: node_exporter, tags: monitoring }
 
 - name: Update unattended machines every night
   hosts: unattended

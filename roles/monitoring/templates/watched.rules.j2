@@ -1,0 +1,11 @@
+# The services that should be running, from watched_user_services in the inventory.
+groups:
+  - name: watched
+    rules:
+{% for host in groups['monitored_hosts'] %}
+{% for service in hostvars[host].watched_user_services | default([]) %}
+      - record: watched_user_service
+        expr: vector(1)
+        labels: {instance: {{ host }}, name: {{ service }}}
+{% endfor %}
+{% endfor %}

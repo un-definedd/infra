@@ -75,13 +75,12 @@ groups:
       summary: "{{ $labels.instance }}: {{ $labels.name }} failed"
       description: "Check: journalctl -u {{ $labels.name }} -n 50"
 
-  # Which services: watched_user_services in the inventory.
-  # A disabled service vanishes from the metrics, so look back. Only an hour, so
-  # that taking one off the list does not alert for long.
+  # Which services: watched_user_services in the inventory, by way of watched.rules.
+  # A disabled service vanishes from the metrics, so compare with that list.
   - alert: UserServiceDown
     expr: |
-      last_over_time(node_systemd_unit_state{job="user_services", state="active"}[1h])
-        unless node_systemd_unit_state{job="user_services", state="active"} == 1
+      watched_user_service
+        unless on(instance, name) node_systemd_unit_state{job="user_services", state="active"} == 1
         and on(instance) up{job="user_services"} == 1
     for: 3m
     labels: {severity: warning}
@@ -179,7 +178,7 @@ groups:
     labels: {severity: warning}
     annotations:
       summary: "TLS certificate for {{ $labels.humanname }} expires in under 14 days"
-      description: "Caddy Let's Encrypt renewal may be failing. Check: docker logs caddy"
+      description: "Renewal may be failing for {{ $labels.instance }}. For sites on the Pi, check: docker logs caddy"
 
   - alert: GravityStale
     expr: (time() - pihole_gravity_last_updated_seconds) > 14 * 86400

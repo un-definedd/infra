@@ -1,1 +1,4 @@
 watched_user_services: []
+# Only Prometheus needs to reach the exporter, so it listens on one private network.
+node_exporter_interface: tailscale0
+node_exporter_address: "{{ ansible_facts[node_exporter_interface]['ipv4']['address'] }}"

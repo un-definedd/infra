@@ -5,6 +5,7 @@ global:
 
 rule_files:
   - alert.rules
+  - watched.rules
 
 alerting:
   alertmanagers:

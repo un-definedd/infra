@@ -1,6 +1,6 @@
-- targets: ["nodeexp:9100"]
+- targets: ["dockerhost:9100"]
   labels: {instance: {{ inventory_hostname }}}
-{% for peer in monitoring_peers.results %}
+{% for peer in monitoring_peers.results if peer.rc == 0 %}
 - targets: ["{{ peer.stdout }}:9100"]
   labels: {instance: {{ peer.item }}}
 {% if hostvars[peer.item].watched_user_services | default([]) %}

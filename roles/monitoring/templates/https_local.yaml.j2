@@ -6,7 +6,7 @@
     - https://home.{{ home_domain }}/;Homepage
     - https://pdf.{{ home_domain }}/;Stirling PDF
     - https://cams.{{ home_domain }}/healthz;Cameras (go2rtc)
-{% for peer in monitoring_peers.results if peer.item == 'vps' %}
+{% for peer in monitoring_peers.results if peer.item == 'vps' and peer.rc == 0 %}
     - http://{{ peer.stdout }}:3773/;T3 Code
 {% endfor %}
 {% if t3code.public_url | default('') %}

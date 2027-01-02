@@ -212,6 +212,7 @@ PY
         $1 == "total.num.cachehits"        { hits = $2 }
         $1 == "total.num.cachemiss"        { miss = $2 }
         $1 == "total.recursion.time.avg"   { rec_avg = $2 }
+        $1 == "total.num.recursivereplies" { rec = $2 }
         $1 == "num.answer.rcode.NOERROR"   { rc["NOERROR"] = $2 }
         $1 == "num.answer.rcode.NXDOMAIN"  { rc["NXDOMAIN"] = $2 }
         $1 == "num.answer.rcode.SERVFAIL"  { rc["SERVFAIL"] = $2 }
@@ -228,9 +229,15 @@ PY
             print "# TYPE unbound_cache_miss_total counter"
             print "unbound_cache_miss_total " (miss == "" ? 0 : miss)
             if (rec_avg != "") {
-              print "# HELP unbound_recursion_time_avg_seconds Average Unbound recursion time in seconds."
-              print "# TYPE unbound_recursion_time_avg_seconds gauge"
-              print "unbound_recursion_time_avg_seconds " rec_avg
+              # Unbound only gives the average since it started. A total and a
+              # count let the dashboard work out the average of the last minutes.
+              # Gauges, as rounding can make the total dip a little.
+              print "# HELP unbound_recursion_seconds Time Unbound has spent looking up names."
+              print "# TYPE unbound_recursion_seconds gauge"
+              printf "unbound_recursion_seconds %.3f\n", rec_avg * rec
+              print "# HELP unbound_recursions Names Unbound has had to look up."
+              print "# TYPE unbound_recursions gauge"
+              printf "unbound_recursions %d\n", rec
             }
             print "# HELP unbound_rcode_total Unbound answers by RCODE."
             print "# TYPE unbound_rcode_total counter"
@@ -239,10 +246,6 @@ PY
         }' <<<"$stats"
     fi
   fi
-
-  echo '# HELP node_reboot_required Whether installed updates need a reboot.'
-  echo '# TYPE node_reboot_required gauge'
-  if [[ -e /run/reboot-required ]]; then echo 'node_reboot_required 1'; else echo 'node_reboot_required 0'; fi
 
   echo '# HELP dns_check_timestamp_seconds When this check last ran.'
   echo '# TYPE dns_check_timestamp_seconds gauge'

@@ -62,22 +62,39 @@
   loop: "{{ groups['monitored_hosts'] }}"
   register: monitoring_peers
   changed_when: false
+  failed_when: false
   check_mode: false
+
+- name: Say which machines are not on Tailscale yet
+  ansible.builtin.debug:
+    msg: "{{ item.item }} is not monitored until this machine and {{ item.item }} are both on Tailscale. Then run this again."
+  loop: "{{ monitoring_peers.results | rejectattr('rc', 'eq', 0) }}"
+  loop_control:
+    label: "{{ item.item }}"
 
 - name: Write the addresses that Prometheus checks
   ansible.builtin.template:
     src: "{{ item }}.j2"
     dest: "{{ stacks_dir }}/internet-monitoring/prometheus/{{ item }}"
     mode: "0644"
-  loop: [https_local.yaml, lanhosts.yaml, nodes.yaml]
+  loop: [https_local.yaml, lanhosts.yaml, nodes.yaml, watched.rules]
   diff: false
   register: monitoring_targets
+
+# Prometheus runs in a container, so the firewall sees it as another machine.
+- name: Let Prometheus read this machine's metrics
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ docker_cidr }}"
+    to_port: "9100"
+    proto: tcp
+    comment: metrics (containers)
 
 # Not a template: the dashboard has its own {{ }}.
 - name: Write the dashboard that links to Pi-hole
   ansible.builtin.copy:
-    content: "{{ lookup('file', 'pihole-and-network.json', rstrip=false) | replace('__HOME_DOMAIN__', home_domain) }}"
-    dest: "{{ stacks_dir }}/internet-monitoring/grafana/provisioning/dashboards/pihole-and-network.json"
+    content: "{{ lookup('file', 'dns.json', rstrip=false) | replace('__HOME_DOMAIN__', home_domain) }}"
+    dest: "{{ stacks_dir }}/internet-monitoring/grafana/provisioning/dashboards/dns.json"
     mode: "0644"
   register: monitoring_dashboard
 
@@ -88,6 +105,7 @@
     content: |
       GF_SECURITY_ADMIN_PASSWORD={{ grafana.admin_password | default('', true) | mandatory('set grafana.admin_password in secrets.yml') }}
       GF_USERS_ALLOW_SIGN_UP=false
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/etc/grafana/provisioning/dashboards/machines.json
   no_log: true
 
 # Alertmanager runs as nobody (65534) inside its container.

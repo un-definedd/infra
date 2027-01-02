@@ -10,12 +10,13 @@ home_proxy_address: "{{ hostvars['pi'].ansible_host }}"
 # Docker's default address pools, so containers may query the host's DNS.
 docker_cidr: 172.16.0.0/12
 
-# Set to true when the home server is back: shows its services on Homepage.
-# Then run ansible-playbook site.yml --tags homepage
+# Set to true when the home server is back: shows its services on Homepage and
+# checks that it answers. Then run ansible-playbook site.yml --tags homepage,monitoring
 home_server_online: false
 
 stacks_dir: /opt/home-server
-textfile_dir: /var/lib/node_exporter/textfile
+# Where Debian's node exporter reads extra metrics from.
+textfile_dir: /var/lib/prometheus/node-exporter
 
 # Public keys that may log in, on every machine. These are not secret. To take
 # one away, add `state: absent` and run ansible-playbook site.yml --tags ssh; only then

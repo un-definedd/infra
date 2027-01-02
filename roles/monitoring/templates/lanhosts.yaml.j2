@@ -2,4 +2,6 @@
 - targets:
     - 192.168.1.1;Router (Gateway)
     - {{ nvr.address }};NVR (CCTV)
+{% if home_server_online %}
     - {{ hostvars['server'].ansible_host }};Home Server
+{% endif %}

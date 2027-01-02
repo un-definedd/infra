@@ -28,6 +28,8 @@ services:
       - '--storage.tsdb.path=/prometheus'
       - '--storage.tsdb.retention.time=90d'
       - '--storage.tsdb.retention.size=5GB'
+    extra_hosts:
+      - "dockerhost:host-gateway"
     networks:
       - back-tier
 
@@ -49,9 +51,10 @@ services:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning/:/etc/grafana/provisioning/:ro
     ports:
-      # IPv4 only. The firewall role limits this to the home network.
-      - "0.0.0.0:3000:3000"
-    env_file: .env
+      - "127.0.0.1:3000:3000"
+    env_file:
+      - path: .env
+        format: raw # the password may contain $ or #, which Compose would change
     networks:
       - back-tier
       - front-tier
@@ -80,23 +83,5 @@ services:
     healthcheck:
       test: [CMD, wget, -q, --tries=1, --spider, "http://127.0.0.1:9798/"]
       timeout: 10s
-    networks:
-      - back-tier
-
-  nodeexp:
-    image: prom/node-exporter:v1.13.1
-    restart: unless-stopped
-    pid: host
-    volumes:
-      - /:/rootfs:ro,rslave
-      - /var/lib/node_exporter/textfile:/textfile:ro
-    command:
-      - '--path.rootfs=/rootfs'
-      - '--path.procfs=/rootfs/proc'
-      - '--path.sysfs=/rootfs/sys'
-      - '--collector.textfile.directory=/textfile'
-      - '--collector.systemd'
-    environment:
-      DBUS_SYSTEM_BUS_ADDRESS: unix:path=/rootfs/run/dbus/system_bus_socket
     networks:
       - back-tier

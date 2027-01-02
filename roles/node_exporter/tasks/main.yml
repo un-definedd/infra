@@ -5,18 +5,12 @@
     update_cache: true
     cache_valid_time: 86400
 
-- name: Read this machine's Tailscale address
-  ansible.builtin.command: tailscale ip -4
-  register: node_exporter_address
-  changed_when: false
-  check_mode: false
-
-- name: Listen only on Tailscale, and report systemd units
+- name: Listen only on the private network, and report systemd units
   ansible.builtin.copy:
     dest: /etc/default/prometheus-node-exporter
     mode: "0644"
     content: |
-      ARGS="--web.listen-address={{ node_exporter_address.stdout }}:9100 --collector.systemd"
+      ARGS="--web.listen-address={{ node_exporter_address }}:9100 --collector.systemd --collector.systemd.enable-restarts-metrics"
   register: node_exporter_arguments
 
 - name: Create the override directory
@@ -25,14 +19,14 @@
     state: directory
     mode: "0755"
 
-# The Tailscale address appears some time after boot.
-- name: Keep trying until Tailscale is up
+# The private network appears some time after boot.
+- name: Keep trying until the network is up
   ansible.builtin.copy:
     dest: /etc/systemd/system/prometheus-node-exporter.service.d/override.conf
     mode: "0644"
     content: |
       [Unit]
-      After=tailscaled.service
+      After=tailscaled.service docker.service
       StartLimitIntervalSec=0
 
       [Service]

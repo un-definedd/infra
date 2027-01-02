@@ -14,17 +14,18 @@ cat >"$tmp/render.yml" <<'YAML'
   gather_facts: false
   vars:
     home_domain: example.com
+    home_server_online: true
     nvr: { address: 192.0.2.10 }
     telegram: { bot_token: x, chat_id: 1 }
     healthchecks: { ping_url: "https://example.com/ping" }
     t3code: { public_url: "https://example.com/" }
-    monitoring_peers: { results: [{ item: vps, stdout: 192.0.2.20 }] }
+    monitoring_peers: { results: [{ item: vps, rc: 0, stdout: 192.0.2.20 }] }
   tasks:
     - ansible.builtin.template:
         src: "{{ templates }}/{{ item }}.j2"
         dest: "{{ playbook_dir }}/{{ item }}"
         mode: "0644"
-      loop: [nodes.yaml, https_local.yaml, lanhosts.yaml, alertmanager.yml]
+      loop: [nodes.yaml, https_local.yaml, lanhosts.yaml, watched.rules, alertmanager.yml]
 YAML
 ansible-playbook -i localhost, -i inventory -c local "$tmp/render.yml" -e "templates=$PWD/roles/monitoring/templates" >"$tmp/log" ||
   { cat "$tmp/log"; exit 1; }

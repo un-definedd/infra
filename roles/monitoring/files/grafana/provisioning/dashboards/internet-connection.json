@@ -546,7 +546,7 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 0,
+        "x": 12,
         "y": 14,
         "w": 12,
         "h": 9
@@ -654,16 +654,16 @@
     {
       "id": 18,
       "type": "timeseries",
-      "title": "Where the time goes",
+      "title": "Where the website time goes",
       "description": "Average across the test websites.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 14,
-        "w": 12,
+        "x": 0,
+        "y": 23,
+        "w": 24,
         "h": 9
       },
       "targets": [
@@ -836,6 +836,55 @@
         ]
       },
       "interval": "1m"
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Home device ping",
+      "description": "Slow here too? Then the problem is at home, not with the provider.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "avg_over_time(probe_duration_seconds{job=\"lan\"}[$__interval]) and on(instance) probe_success{job=\"lan\"} == 1",
+          "legendFormat": "{{humanname}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never"
+          },
+          "min": 0
+        },
+        "overrides": []
+      }
     }
   ],
   "refresh": "5m",
@@ -877,7 +926,7 @@
     ]
   },
   "timezone": "browser",
-  "title": "Internet connection",
+  "title": "Internet and home network",
   "uid": "o9mIe_Aik",
   "version": 10,
   "weekStart": ""
