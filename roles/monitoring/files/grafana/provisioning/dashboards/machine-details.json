@@ -381,7 +381,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(node_hwmon_in_lcrit_alarm_volts{instance=\"$machine\"})",
+          "expr": "max(node_hwmon_in_lcrit_alarm_volts{instance=\"$machine\"}) > bool 0",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -409,8 +409,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "#6e7077",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
               },
               {
                 "color": "red",
@@ -418,7 +422,7 @@
               }
             ]
           },
-          "noValue": "\u2013",
+          "noValue": "–",
           "mappings": [
             {
               "type": "value",
@@ -458,7 +462,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "avg(rate(node_cpu_seconds_total{instance=\"$machine\", mode=~\"user|nice\"}[$__rate_interval])) * count(count by (mode) (node_cpu_seconds_total{instance=\"$machine\", mode=~\"user|nice\"}))",
+          "expr": "sum(rate(node_cpu_seconds_total{instance=\"$machine\", mode=~\"user|nice\"}[$__rate_interval])) / count(node_cpu_seconds_total{instance=\"$machine\", mode=\"idle\"})",
           "legendFormat": "Programs"
         },
         {
@@ -696,7 +700,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(node_disk_read_bytes_total{instance=\"$machine\", device=~\"mmcblk[0-9]+|sd[a-z]+|nvme[0-9]+n[0-9]+\"}[$__rate_interval]))",
+          "expr": "sum(rate(node_disk_read_bytes_total{instance=\"$machine\", device=~\"mmcblk[0-9]+|(s|v|xv)d[a-z]+|nvme[0-9]+n[0-9]+\"}[$__rate_interval]))",
           "legendFormat": "Read"
         },
         {
@@ -705,7 +709,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(node_disk_written_bytes_total{instance=\"$machine\", device=~\"mmcblk[0-9]+|sd[a-z]+|nvme[0-9]+n[0-9]+\"}[$__rate_interval]))",
+          "expr": "sum(rate(node_disk_written_bytes_total{instance=\"$machine\", device=~\"mmcblk[0-9]+|(s|v|xv)d[a-z]+|nvme[0-9]+n[0-9]+\"}[$__rate_interval]))",
           "legendFormat": "Written"
         }
       ],
@@ -803,7 +807,7 @@
       "id": 13,
       "type": "timeseries",
       "title": "Temperature",
-      "description": "A Raspberry Pi slows itself down from 80\u00b0C.",
+      "description": "A Raspberry Pi slows itself down from 80°C.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

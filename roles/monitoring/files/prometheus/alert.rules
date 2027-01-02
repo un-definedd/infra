@@ -181,7 +181,7 @@ groups:
       description: "Renewal may be failing for {{ $labels.instance }}. For sites on the Pi, check: docker logs caddy"
 
   - alert: GravityStale
-    expr: (time() - pihole_gravity_last_updated_seconds) > 14 * 86400
+    expr: (time() - pihole_gravity_last_updated_seconds) > 14 * 86400 or absent(pihole_gravity_last_updated_seconds)
     for: 6h
     labels: {severity: info}
     annotations:

@@ -14,10 +14,11 @@
 
 - name: Write Homepage environment file
   ansible.builtin.copy:
-    dest: "{{ stacks_dir }}/homepage/.env"
+    dest: "{{ stacks_dir }}/homepage/homepage.env"
     mode: "0600"
     content: |
-      HOME_DOMAIN={{ home_domain }}
+      HOMEPAGE_VAR_DOMAIN={{ home_domain }}
+      HOMEPAGE_ALLOWED_HOSTS=home.{{ home_domain }},127.0.0.1:3002
       HOMEPAGE_VAR_PIHOLE_KEY={{ (pihole | default({})).password | default('') }}
   no_log: true
 

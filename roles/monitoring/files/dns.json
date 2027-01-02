@@ -266,7 +266,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count(pihole_rate_limited_client) or vector(0)",
+          "expr": "count(pihole_rate_limited_client) or max(0 * (dns_check_timestamp_seconds > time() - 600))",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -294,15 +294,20 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "#6e7077",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
               },
               {
                 "color": "red",
                 "value": 1
               }
             ]
-          }
+          },
+          "noValue": "Unknown"
         },
         "overrides": []
       }
@@ -953,7 +958,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "delta(unbound_recursion_seconds[15m]) / (delta(unbound_recursions[15m]) > 0)",
+          "expr": "clamp_min(delta(unbound_recursion_seconds[15m]), 0) / (delta(unbound_recursions[15m]) > 0)",
           "legendFormat": "Unbound, names not cached"
         }
       ],

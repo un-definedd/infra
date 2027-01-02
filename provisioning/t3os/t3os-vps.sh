@@ -96,6 +96,7 @@ close_ssh() {
   install -m 644 "$new" "$FIREWALL"
   rm "$new"
   systemctl reload t3os-firewall.service
+  rm -f "$STATE/close-ssh"
   echo "SSH now works only over Tailscale: ssh $(. /etc/t3os/settings && echo "$T3OS_USER")@$(tailscale ip -4)"
   echo "Turn off key expiry for this machine, or you lose access when its key expires:"
   echo "https://login.tailscale.com/admin/machines"
@@ -131,14 +132,6 @@ EOF
     XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
     PATH="$shim:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
     bash "$SRC/stick/desktop.sh" localhost
-  # Only when the install got a Tailscale key. t3os keeps trying to join, so wait for
-  # as long as that takes. Until then SSH stays open, or you could not get in.
-  if [[ -e $STATE/close-ssh ]]; then
-    on_tailnet || echo "t3os-vps: waiting for Tailscale before closing SSH to the internet"
-    until on_tailnet; do sleep 10; done
-    close_ssh
-    rm "$STATE/close-ssh"
-  fi
   touch "$STATE/vps-finished"
   echo "t3os-vps: everything is set up"
 }
@@ -584,6 +577,26 @@ RestartSec=60
 WantedBy=multi-user.target
 EOF
 
+# Only when the install got a Tailscale key. It is a unit of its own, so that no other
+# step can hold it up. It tries until the server is on the tailnet, as you could not get
+# in before that.
+cat >/etc/systemd/system/t3os-vps-close-ssh.service <<EOF
+[Unit]
+Description=t3os on a VPS: close SSH to the internet once Tailscale works
+After=tailscaled.service t3os-firewall.service
+ConditionPathExists=$STATE/close-ssh
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=$SELF close-ssh
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
 # ------------------------------------------------------- firewall, SSH, services
 
 say "Turning on the firewall and key-only SSH"
@@ -598,7 +611,7 @@ sshd -t || {
 }
 systemctl try-reload-or-restart ssh.service || true
 
-systemctl enable "${services[@]}" t3os-vps-finish.service
+systemctl enable "${services[@]}" t3os-vps-finish.service t3os-vps-close-ssh.service
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
 systemctl mask tmp.mount # from the next start, /tmp is on the disk and not in RAM
 /usr/local/lib/t3os/console "first boot pending"

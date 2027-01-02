@@ -67,7 +67,7 @@
 
 - name: Say which machines are not on Tailscale yet
   ansible.builtin.debug:
-    msg: "{{ item.item }} is not monitored until this machine and {{ item.item }} are both on Tailscale. Then run this again."
+    msg: "Cannot find {{ item.item }} on Tailscale, so what Prometheus checks stays as it was. Once both machines are connected, run this again."
   loop: "{{ monitoring_peers.results | rejectattr('rc', 'eq', 0) }}"
   loop_control:
     label: "{{ item.item }}"
@@ -77,6 +77,8 @@
     src: "{{ item }}.j2"
     dest: "{{ stacks_dir }}/internet-monitoring/prometheus/{{ item }}"
     mode: "0644"
+    # Without Tailscale the addresses are unknown, so keep the ones that are there.
+    force: "{{ monitoring_peers.results | rejectattr('rc', 'eq', 0) | length == 0 }}"
   loop: [https_local.yaml, lanhosts.yaml, nodes.yaml, watched.rules]
   diff: false
   register: monitoring_targets
@@ -100,7 +102,7 @@
 
 - name: Write Grafana's environment
   ansible.builtin.copy:
-    dest: "{{ stacks_dir }}/internet-monitoring/.env"
+    dest: "{{ stacks_dir }}/internet-monitoring/grafana.env"
     mode: "0600"
     content: |
       GF_SECURITY_ADMIN_PASSWORD={{ grafana.admin_password | default('', true) | mandatory('set grafana.admin_password in secrets.yml') }}

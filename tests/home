@@ -15,7 +15,7 @@ if grep -Ew 'laptop|server' targets; then exit 1; fi
 ansible-playbook site.yml --limit vps --list-hosts >targets
 test "$(grep -cw '^      vps' targets)" = 3 # metrics, updates and dotfiles only
 for role in gatus homepage stirling_pdf go2rtc updates dotfiles; do
-  ansible-playbook site.yml --tags "$role" --list-tasks | grep ' : ' >tasks
-  if grep -v "$role : " tasks; then exit 1; fi
+  ansible-playbook site.yml --tags "$role" --list-tasks | grep 'TAGS: \[.' | grep -v ' play #' >tasks
+  if grep -vw "TAGS: .*$role" tasks; then exit 1; fi
 done
 echo 'Playbook checks passed'
