@@ -19,5 +19,8 @@ run = "./tests/home"
 [tasks."test:monitoring"]
 run = "./tests/monitoring"
 
+[tasks."test:t3os"]
+run = "./provisioning/t3os/t3os-vps.sh --verify-release"
+
 [tasks."test:dotfiles"]
 run = "./tests/dotfiles"

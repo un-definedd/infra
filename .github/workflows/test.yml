@@ -14,3 +14,4 @@ jobs:
       - run: mise run setup
       - run: ./tests/home
       - run: ./tests/monitoring
+      - run: ./provisioning/t3os/t3os-vps.sh --verify-release

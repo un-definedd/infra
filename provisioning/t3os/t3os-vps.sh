@@ -6,12 +6,16 @@
 #   sudo bash t3os-vps.sh --check        only look, change nothing
 #   sudo bash t3os-vps.sh                install (asks first, reboots at the end)
 #   sudo t3os-vps status                 how far it is
+#   sudo t3os-vps close-ssh              allow SSH only over Tailscale, once that works
 #   sudo bash t3os-vps.sh --stage DIR    write the changed release to DIR, to compare during an update
 #
 # Options:
 #   --user NAME       login user that the agents run as. Default: the user who ran sudo.
 #                     As root, a missing user is created with root's SSH keys.
 #   --hostname NAME   default: keep the current name
+#   --tailscale-key-file FILE
+#                     join your tailnet with the auth key in FILE. SSH then closes to the internet
+#   --t3-channel NAME T3 Code's stable (default) or nightly releases
 #   --kernel          also install Linux 7.3 from Ubuntu 26.10, as t3os does on PCs
 #   --yes             do not ask
 #
@@ -28,12 +32,15 @@
 set -Eeuo pipefail
 umask 022
 
-VERSION=0.0.8
-SHA256=23b54e9360157f8713462e51f52bbd2d2f4029fc00197fd7b4194a470ff929e6
-URL=https://github.com/pingdotgg/t3os/releases/download/v$VERSION/t3os.tar.gz
+# Renovate updates these two lines together.
+RELEASE=v0.0.9
+SHA256=63e9c5e9b88e728c9fe035f71e848f36e03e580a5d42b3c0cc5e0dc1bbd74627
+VERSION=${RELEASE#v}
+URL=https://github.com/pingdotgg/t3os/releases/download/$RELEASE/t3os.tar.gz
 STATE=/var/lib/t3os
 SRC=/usr/local/share/t3os-vps # the changed release, for the part after the reboot
 SELF=/usr/local/sbin/t3os-vps
+FIREWALL=/etc/t3os/firewall.nft
 
 say() { printf '\n==> %s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
@@ -51,7 +58,7 @@ status() {
     echo "t3os is not installed."
     return 1
   }
-  text=$(sed -n 's/^  t3os: //p' /etc/issue 2>/dev/null || true)
+  text=$(sed -n 's/^  t3os: //p' /etc/issue.d/t3os.issue 2>/dev/null || true)
   echo "First boot: ${text:-not started}"
   if [[ ! -e $STATE/done ]]; then
     echo "It is still working. Follow it with: sudo journalctl -fu t3os-firstboot"
@@ -67,6 +74,31 @@ status() {
     echo "Agent screens: $(systemctl is-active t3os-vps-finish.service || true)"
     echo "Log: sudo journalctl -u t3os-vps-finish"
   fi
+  if grep -q 'set public_tcp .*elements' "$FIREWALL"; then
+    echo "SSH: open to the internet. Once this server is on your tailnet, run: sudo t3os-vps close-ssh"
+  else
+    echo "SSH: only over Tailscale"
+  fi
+}
+
+on_tailnet() {
+  tailscale status --json 2>/dev/null |
+    python3 -c 'import json, sys; s = json.load(sys.stdin); sys.exit(s["BackendState"] != "Running" or not s["Self"]["Online"])' 2>/dev/null
+}
+
+# Tailscale is then the only way in, next to the provider's console.
+close_ssh() {
+  local new
+  on_tailnet || fail "this server is not on your tailnet. Run: sudo tailscale up"
+  new=$(mktemp)
+  sed -E '/^ *set public_tcp /s/ elements = \{[^}]*\}//' "$FIREWALL" >"$new"
+  nft -c -f "$new" || fail "the new firewall rules do not load. Nothing was changed"
+  install -m 644 "$new" "$FIREWALL"
+  rm "$new"
+  systemctl reload t3os-firewall.service
+  echo "SSH now works only over Tailscale: ssh $(. /etc/t3os/settings && echo "$T3OS_USER")@$(tailscale ip -4)"
+  echo "Turn off key expiry for this machine, or you lose access when its key expires:"
+  echo "https://login.tailscale.com/admin/machines"
 }
 
 # t3os sets up the agent screens from another computer, with stick/desktop.sh over SSH.
@@ -99,22 +131,43 @@ EOF
     XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
     PATH="$shim:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
     bash "$SRC/stick/desktop.sh" localhost
+  # Only when the install got a Tailscale key. Without a connection SSH stays as it is.
+  if [[ -e $STATE/close-ssh ]]; then
+    for _ in $(seq 24); do
+      ! on_tailnet || break
+      sleep 5
+    done
+    if on_tailnet; then close_ssh; else warn "Tailscale did not connect, so SSH stays open to the internet"; fi
+    rm "$STATE/close-ssh"
+  fi
   touch "$STATE/vps-finished"
   echo "t3os-vps: everything is set up"
 }
 
 # --------------------------------------------------------------------- options
 
-user='' hostname='' stage='' kernel=0 yes=0 check=0 verify=0
+user='' hostname='' stage='' tailscale_key='' channel=stable kernel=0 yes=0 check=0 verify=0
 while (($#)); do
   case $1 in
     status)
-      status
+      status || exit 1
       exit
       ;;
     finish)
       finish
       exit
+      ;;
+    close-ssh)
+      close_ssh
+      exit
+      ;;
+    --tailscale-key-file)
+      tailscale_key=${2:?--tailscale-key-file needs a file}
+      shift
+      ;;
+    --t3-channel)
+      channel=${2:?--t3-channel needs a name}
+      shift
       ;;
     --user)
       user=${2:?--user needs a name}
@@ -140,6 +193,10 @@ while (($#)); do
   esac
   shift
 done
+
+# What the installer turns on, without Wi-Fi and the hardware watchdog. They are for PCs.
+services=(t3os-firstboot.service net-watchdog.timer chrony-wait.service cpu-performance.service
+  t3os-kernel-check.service t3os-firewall.service t3os-vm-power-key.service)
 
 # The SSH ports to keep open, and the interfaces that lead to the internet.
 detect_network() {
@@ -175,6 +232,15 @@ prepare_release() {
   }
   # The server keeps all of its own SSH host keys.
   edit "$root/etc/ssh/sshd_config.d/00-t3os.conf" 'HostKey ' '/^HostKey /d; /^# The build.s host key/d'
+  cat >"$root/etc/ssh/sshd_config.d/00-local-hardening.conf" <<'EOF'
+# Agents run code from strangers. Keep them from using SSH to reach further.
+PermitRootLogin no
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding local
+AllowStreamLocalForwarding local
+PermitTunnel no
+EOF
   # A provider can pause a VM for longer than 30 s. The watchdog would then reset it.
   edit "$root/etc/systemd/system.conf.d/90-t3os.conf" 'RuntimeWatchdogSec' '/WatchdogSec/d; /^# Reboot the box/d'
   edit "$root/etc/t3os/firewall.nft" 'elements = { 22 } }' "s/elements = { 22 } }/elements = { $(
@@ -234,6 +300,7 @@ own_tools() {
   rm "$root/etc/systemd/user/t3os-update-agents.service" "$root/etc/systemd/user/t3os-update-agents.timer" \
     "$root/usr/local/bin/t3os-update-agents"
   edit "$t/bin/t3os-doctor" 'return WARN, f"hourly CLI updates are off.' 's/return WARN, f"hourly CLI updates are off.*/return SKIP, "Claude Code and Codex are updated with mise"/'
+  edit "$t/bin/t3os-doctor" '"build": ["go", "cargo"]' 's/"build": \["go", "cargo"\]/"build": ["go"]/'
   edit "$root/etc/t3os/AGENTS.md" 'If a tool is missing, install it: `sudo apt-get install -y <package>`.' 's/If a tool is missing, install it: /If a system package is missing, install it: /'
   # The agent screens need no `claude` command, only its entry for the desktop MCP server.
   edit "$t/stick/desktop.sh" 'claude mcp add --scope user desktop' "s|^r .*claude mcp add --scope user desktop.*|r 'python3 -' <\"\$here/claude-mcp.py\"|"
@@ -291,6 +358,14 @@ import ast, sys
 
 ast.parse(open(sys.argv[1]).read())
 EOF
+  # A service that a new release turns on must be turned on here, or be one that a server skips.
+  for name in $(sed -n '/systemctl enable/,/[^\\]$/p' "$t/stick/late.sh" | grep -oE '[a-z0-9-]+\.(service|timer)'); do
+    [[ " ${services[*]} t3os-wifi.service hw-watchdog-load.service " == *" $name "* ]] ||
+      fail "t3os now turns on $name. Add it to services, or skip it here"
+  done
+  grep -Fq '>/etc/issue.d/t3os.issue' "$root/usr/local/lib/t3os/console" || fail "the status text moved"
+  grep -qE '^ *set public_tcp .* elements = \{[^}]*\}' "$root/etc/t3os/firewall.nft" || fail "close-ssh no longer fits the firewall"
+  grep -Fq 'key=/etc/t3os/tailscale-authkey' "$root/usr/local/sbin/t3os-tailscale-join" || fail "the Tailscale key file moved"
   grep -Fq 'This is a rented server' "$root/etc/t3os/AGENTS.md"
   grep -Fq '|| update-grub' "$root/usr/local/sbin/t3os-firstboot"
   if grep -Eq '^HostKey ' "$root/etc/ssh/sshd_config.d/00-t3os.conf" ||
@@ -349,6 +424,9 @@ fi
 ssh-keygen -lf "$keys" &>/dev/null ||
   fail "there is no SSH key in $keys, and t3os turns off password login. On your own computer run: ssh-copy-id $( ((new_user)) && echo root || echo "$user")@<this server>"
 
+[[ $channel == @(stable|nightly) ]] || fail "--t3-channel is stable or nightly"
+[[ -z $tailscale_key ]] || grep -q '^tskey-auth-' "$tailscale_key" || fail "$tailscale_key has no Tailscale auth key (tskey-auth-...)"
+
 hostname=${hostname:-$(hostname -s)}
 hostname=${hostname,,}
 [[ $hostname =~ ^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$ ]] || fail "'$hostname' is not a valid host name. Use --hostname with a-z, 0-9 and -"
@@ -381,7 +459,8 @@ t3os $VERSION on this server
   User for agents:   $user$( ((new_user)) && echo " (new, with root's SSH keys)")
   Host name:         $hostname
   SSH:               keys only, port ${ports[*]}
-  Firewall:          the internet reaches only SSH and Tailscale. ufw is turned off
+  Firewall:          the internet reaches only $([[ -n $tailscale_key ]] && echo "Tailscale, and SSH until Tailscale works" || echo "SSH and Tailscale"). ufw is turned off
+  T3 Code:           $channel releases
   Developer tools:   none. Install them with ansible-playbook site.yml afterwards
   Swap:              $( ((swap > 0)) && echo "a new $swap GB file" || echo "stays as it is")
   Kernel:            $( ((kernel)) && echo "Linux 7.3 from Ubuntu 26.10" || echo "Ubuntu's own")
@@ -469,10 +548,14 @@ cat >/etc/t3os/settings <<EOF
 T3OS_USER=$user
 T3OS_HOSTNAME=$hostname
 T3OS_HOSTNAME_PREFIX=t3os
-T3CODE_CHANNEL=stable
+T3CODE_CHANNEL=$channel
 T3OS_INSTALL_PING=0
 T3OS_LOCK_PASSWORD=0
 EOF
+if [[ -n $tailscale_key ]]; then
+  install -m 600 "$tailscale_key" /etc/t3os/tailscale-authkey
+  touch /etc/t3os/tailscale-tags "$STATE/close-ssh" # the tags file tells first boot to expect a join
+fi
 if [[ ! -e $STATE/history.jsonl ]]; then
   commit=$(sed -n 's/^commit=//p' "$t/VERSION")
   printf '{"time":"%s","kind":"install","version":"%s","stage":"alpha","commit":"%s","modified":true,"build":"%s","by":"t3os-vps"}\n' \
@@ -516,9 +599,7 @@ sshd -t || {
 }
 systemctl try-reload-or-restart ssh.service || true
 
-# wifi and hw-watchdog-load stay off. They are for PCs.
-systemctl enable t3os-firstboot.service t3os-vps-finish.service net-watchdog.timer chrony-wait.service \
-  cpu-performance.service t3os-kernel-check.service
+systemctl enable "${services[@]}" t3os-vps-finish.service
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
 systemctl mask tmp.mount # from the next start, /tmp is on the disk and not in RAM
 /usr/local/lib/t3os/console "first boot pending"
@@ -530,6 +611,7 @@ cat <<EOF
 It runs in the background, so you can disconnect at any time. After the reboot:
   ssh $user@<this server>
   sudo t3os-vps status
+With a Tailscale key, connect by its Tailscale name instead, as the internet can no longer reach SSH.
 Then install the developer tools from your own computer. Run ansible-playbook site.yml --limit vps
 EOF
 [[ ! -t 1 ]] || {

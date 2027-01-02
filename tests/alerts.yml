@@ -6,7 +6,7 @@ tests:
     input_series:
       - { series: 'node_systemd_unit_state{instance="vps",job="node",name="system-update.service",state="failed"}', values: "0x4 1x20" }
       - { series: 'node_systemd_unit_state{instance="pi",job="node",name="caddy.service",state="failed"}', values: "0x30" }
-      - { series: 'node_systemd_unit_state{instance="vps",name="fail2ban.service",state="active"}', values: "0x30" }
+      - { series: 'node_systemd_unit_state{instance="vps",name="t3os-firewall.service",state="active"}', values: "0x30" }
       - { series: 'up{instance="vps",job="node"}', values: "1x30" }
       - { series: 'up{instance="pi",job="node"}', values: "0x30" }
       - { series: 'node_systemd_unit_state{instance="pi",name="ufw.service",state="active"}', values: "1x5 stale" }
@@ -27,10 +27,10 @@ tests:
       - alertname: ProtectionDown
         eval_time: 10m
         exp_alerts:
-          - exp_labels: { severity: critical, instance: vps, name: fail2ban.service, state: active }
+          - exp_labels: { severity: critical, instance: vps, name: t3os-firewall.service, state: active }
             exp_annotations:
-              summary: "vps: fail2ban.service is not running"
-              description: "The machine may be exposed. Check: systemctl status fail2ban.service"
+              summary: "vps: t3os-firewall.service is not running"
+              description: "The machine may be exposed. Check: systemctl status t3os-firewall.service"
       - alertname: ServiceDown
         eval_time: 10m
         exp_alerts:
